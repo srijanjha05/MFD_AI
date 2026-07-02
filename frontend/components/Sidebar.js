@@ -7,12 +7,12 @@ import { useEffect, useState } from "react";
 const NAV_LINKS = [
   { href: "/dashboard", label: "Dashboard" },
   { href: "/clients/health-map", label: "Health Map" },
-  { href: "/campaigns", label: "Campaigns" },
   { href: "/calendar", label: "Calendar" },
   { href: "/competitors", label: "🔍 Competitors" },
+  { href: "/competitive-intelligence", label: "📊 Intelligence" },
+  { href: "/daily-mentions", label: "📋 Daily Mentions" },
   { href: "/team", label: "👥 Team View" },
   { href: "/settings", label: "Settings" },
-  { href: "/analytics", label: "Analytics" },
 ];
 
 export default function Sidebar() {

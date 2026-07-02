@@ -3,6 +3,9 @@ import os
 import resend
 
 FROM_EMAIL = "onboarding@resend.dev"
+# Resend free plan only allows sending to the account owner's email.
+# Override recipient here until a custom domain is verified at resend.com/domains.
+TEST_TO_EMAIL = "srijanjha2005@gmail.com"
 
 SUBJECT_MAP = {
     "sip_anniversary": "🎉 Your SIP Anniversary Update",
@@ -22,6 +25,7 @@ SUBJECT_MAP = {
 class EmailDispatcher:
     def send(self, to_email: str, subject: str, html_body: str) -> dict:
         resend.api_key = os.environ["RESEND_API_KEY"]
+        to_email = TEST_TO_EMAIL  # remove once custom domain is verified
 
         html = (
             '<div style="font-family: sans-serif; padding: 16px; line-height: 1.6; color: #1a1a1a;">'

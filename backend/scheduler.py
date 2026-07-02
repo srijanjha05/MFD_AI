@@ -210,6 +210,18 @@ def weekly_intelligence_digest():
     print(f"[weekly_intelligence_digest] Completed. {len(results)} RM digests generated.")
 
 
+def sa_daily_collection():
+    print(f"[SA Scheduler] Starting daily collection...")
+    from backend.sa.pipeline.runner import Runner
+    Runner().run()
+
+
+def sa_weekly_summary():
+    print(f"[SA Scheduler] Recomputing weekly summaries...")
+    from backend.sa.pipeline.runner import Runner
+    Runner().recompute_all_summaries()
+
+
 def start_scheduler():
     scheduler.add_job(
         daily_engagement_scan,
@@ -234,6 +246,20 @@ def start_scheduler():
         CronTrigger(day_of_week="mon", hour=3, minute=30),
         id="weekly_intelligence_digest",
         name="weekly_intelligence_digest",
+    )
+
+    # SA Competitive Intelligence — daily collection and weekly summary
+    scheduler.add_job(
+        sa_daily_collection,
+        CronTrigger(hour=5, minute=0),
+        id="sa_daily_collection",
+        name="SA Daily Collection (all entities)",
+    )
+    scheduler.add_job(
+        sa_weekly_summary,
+        CronTrigger(day_of_week="mon", hour=5, minute=30),
+        id="sa_weekly_summary",
+        name="SA Weekly Summary Recompute",
     )
 
     scheduler.start()
