@@ -1,0 +1,50 @@
+# Old module — kept locally, not in repo
+CODEX_SA/
+
+# Python virtual environments
+venv/
+claude_code_SA/venv/
+.venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+
+# Environment / secrets
+.env
+.env.*
+*.env
+
+# Node
+node_modules/
+.next/
+.nuxt/
+dist/
+build/
+out/
+
+# Logs
+logs/
+*.log
+/tmp/
+
+# macOS
+.DS_Store
+.AppleDouble
+
+# IDE
+.vscode/
+.idea/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Data / model cache
+data/
+*.pkl
+*.pt
+*.bin
