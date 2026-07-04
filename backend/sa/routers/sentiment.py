@@ -95,6 +95,9 @@ def mentions(
     exclude_own_domain: bool = Query(False),
     hide_domain: str = Query(None),
     hide_first_party: bool = Query(False),
+    date_from: str = Query(None),
+    date_to: str = Query(None),
+    date_field: str = Query("published_at"),
     limit: int = Query(20, le=1000),
     offset: int = Query(0)
 ):
@@ -146,6 +149,29 @@ def mentions(
         r["source_url"] = raw.get("source_url")
         r["collected_at"] = raw.get("collected_at")
         r["is_first_party"] = is_first_party(r["source_url"], r.get("entity"))
+
+    if date_from or date_to:
+        from dateutil import parser as dateparser
+        try:
+            dt_from = dateparser.parse(date_from).date() if date_from else None
+            dt_to   = dateparser.parse(date_to).date()   if date_to   else None
+        except Exception:
+            dt_from = dt_to = None
+        filtered = []
+        for r in records:
+            date_str = r.get("collected_at") if date_field == "collected_at" else r.get("published_at")
+            if not date_str:
+                continue
+            try:
+                dt = dateparser.parse(date_str).date()
+                if dt_from and dt < dt_from:
+                    continue
+                if dt_to and dt > dt_to:
+                    continue
+                filtered.append(r)
+            except Exception:
+                pass
+        records = filtered
 
     if exclude_own_domain:
         records = [

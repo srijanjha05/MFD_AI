@@ -5,8 +5,360 @@ import {
   BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
   ResponsiveContainer, LineChart, Line
 } from "recharts"
+import { getCompetitors, getAllDevelopments, addCompetitorDevelopment } from "@/lib/api"
+import { formatMentionedAmount, formatPriceRange } from "@/lib/competitorFormat"
 
 const SA_API = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api") + "/sa"
+
+// ── Competitor Watch ──────────────────────────────────────────────────────────
+
+const CW_TYPE_COLORS = {
+  funding: "bg-green-100 text-green-800",
+  partnership: "bg-blue-100 text-blue-800",
+  leadership_change: "bg-purple-100 text-purple-800",
+  pricing_change: "bg-orange-100 text-orange-800",
+  feature_launch: "bg-sky-100 text-sky-800",
+  other: "bg-gray-100 text-gray-700",
+}
+
+const CW_TYPE_LABELS = {
+  funding: "💰 Funding",
+  partnership: "🤝 Partnership",
+  leadership_change: "👤 Leadership",
+  pricing_change: "💲 Pricing",
+  feature_launch: "🚀 Feature Launch",
+  other: "📌 Other",
+}
+
+const CW_PLATFORM_ICONS = {
+  linkedin: "💼",
+  google_news: "📰",
+  reddit: "🟠",
+  newsapi: "📡",
+  twitter: "🐦",
+  youtube: "📺",
+}
+
+function cwRelevanceTier(score) {
+  if (score >= 70) return { label: "🔴 High", className: "bg-red-100 text-red-800" }
+  if (score >= 40) return { label: "🟡 Medium", className: "bg-amber-100 text-amber-800" }
+  return { label: "⚪ Low", className: "bg-gray-100 text-gray-700" }
+}
+
+function cwFormatDate(value) {
+  if (!value) return ""
+  const d = new Date(value)
+  const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
+  return `${String(d.getDate()).padStart(2,"0")} ${months[d.getMonth()]} ${d.getFullYear()}`
+}
+
+function CwTypeBadge({ type }) {
+  return (
+    <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${CW_TYPE_COLORS[type] || CW_TYPE_COLORS.other}`}>
+      {CW_TYPE_LABELS[type] || type}
+    </span>
+  )
+}
+
+function CwRelevanceBadge({ score }) {
+  const tier = cwRelevanceTier(score)
+  return (
+    <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${tier.className}`}>
+      {tier.label} ({score})
+    </span>
+  )
+}
+
+function CwAmountBadge({ development }) {
+  const formatted = formatMentionedAmount(
+    development.mentioned_amount,
+    development.mentioned_amount_unit,
+    development.mentioned_currency
+  )
+  if (!formatted) return null
+  return (
+    <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+      {formatted}
+      {development.funding_round ? ` · ${development.funding_round}` : ""}
+      {development.pricing_period ? `/${development.pricing_period}` : ""}
+    </span>
+  )
+}
+
+function CwDevelopmentCard({ development }) {
+  return (
+    <div className="bg-white rounded-lg border border-gray-200 p-4 space-y-2">
+      <div className="flex items-start justify-between">
+        <div className="space-y-1">
+          <p className="font-semibold text-gray-900">{development.competitor_name}</p>
+          <div className="flex items-center gap-2">
+            <CwTypeBadge type={development.development_type} />
+            <CwAmountBadge development={development} />
+          </div>
+        </div>
+        <CwRelevanceBadge score={development.relevance_score} />
+      </div>
+      <p className="text-sm text-gray-700">{development.summary}</p>
+      <div className="flex items-center justify-between text-xs text-gray-500">
+        <span>{cwFormatDate(development.detected_date)}</span>
+        {development.source_url && (
+          <a href={development.source_url} target="_blank" rel="noopener noreferrer"
+             className="text-blue-600 hover:underline">
+            View source →
+          </a>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function CwFeedTab() {
+  const [developments, setDevelopments] = useState(null)
+  const [competitors, setCompetitors] = useState([])
+  const [loadError, setLoadError] = useState("")
+  const [competitorFilter, setCompetitorFilter] = useState("all")
+  const [typeFilter, setTypeFilter] = useState("all")
+
+  useEffect(() => {
+    Promise.all([getAllDevelopments(), getCompetitors()])
+      .then(([devs, comps]) => { setDevelopments(devs); setCompetitors(comps) })
+      .catch(() => setLoadError("Failed to load competitor developments"))
+  }, [])
+
+  if (loadError) return <p className="text-sm text-red-600">{loadError}</p>
+  if (developments === null) return <p className="text-sm text-gray-500">Loading developments...</p>
+
+  const filtered = developments.filter(d => {
+    if (competitorFilter !== "all" && d.competitor_id !== competitorFilter) return false
+    if (typeFilter !== "all" && d.development_type !== typeFilter) return false
+    return true
+  })
+
+  const high = filtered.filter(d => d.relevance_score >= 70).length
+  const medium = filtered.filter(d => d.relevance_score >= 40 && d.relevance_score < 70).length
+  const low = filtered.filter(d => d.relevance_score < 40).length
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-3">
+        <select value={competitorFilter} onChange={e => setCompetitorFilter(e.target.value)}
+                className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="all">All Competitors</option>
+          {competitors.map(c => <option key={c.id} value={c.id}>{c.competitor_name}</option>)}
+        </select>
+        <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)}
+                className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="all">All Types</option>
+          {Object.keys(CW_TYPE_LABELS).map(t => <option key={t} value={t}>{CW_TYPE_LABELS[t]}</option>)}
+        </select>
+      </div>
+      <p className="text-sm text-gray-600">
+        Showing {filtered.length} development{filtered.length === 1 ? "" : "s"} &nbsp;|&nbsp;
+        🔴 High: {high} &nbsp;🟡 Medium: {medium} &nbsp;⚪ Low: {low}
+      </p>
+      <div className="space-y-3">
+        {filtered.length === 0
+          ? <p className="text-sm text-gray-500">No developments match the current filters.</p>
+          : filtered.map(d => <CwDevelopmentCard key={d.id} development={d} />)
+        }
+      </div>
+    </div>
+  )
+}
+
+function CwAddDevelopmentForm({ competitorId, onAdded, onCancel }) {
+  const [developmentType, setDevelopmentType] = useState("feature_launch")
+  const [summary, setSummary] = useState("")
+  const [sourceUrl, setSourceUrl] = useState("")
+  const [mentionedAmount, setMentionedAmount] = useState("")
+  const [mentionedAmountUnit, setMentionedAmountUnit] = useState("crore")
+  const [fundingRound, setFundingRound] = useState("")
+  const [pricingPeriod, setPricingPeriod] = useState("month")
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState("")
+
+  const showAmountFields = developmentType === "funding" || developmentType === "pricing_change"
+
+  async function handleSubmit() {
+    if (!summary.trim()) return
+    setSaving(true)
+    setError("")
+    try {
+      await addCompetitorDevelopment(competitorId, {
+        development_type: developmentType,
+        summary: summary.trim(),
+        source_url: sourceUrl.trim() || undefined,
+        mentioned_amount: mentionedAmount.trim() ? Number(mentionedAmount) : undefined,
+        mentioned_amount_unit: mentionedAmount.trim() && developmentType === "funding" ? mentionedAmountUnit : undefined,
+        funding_round: developmentType === "funding" ? fundingRound.trim() || undefined : undefined,
+        pricing_period: developmentType === "pricing_change" && mentionedAmount.trim() ? pricingPeriod : undefined,
+      })
+      onAdded()
+    } catch {
+      setError("Failed to add development")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="border-t border-gray-100 pt-3 mt-3 space-y-2">
+      <select value={developmentType} onChange={e => setDevelopmentType(e.target.value)}
+              className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+        {Object.keys(CW_TYPE_LABELS).map(t => <option key={t} value={t}>{CW_TYPE_LABELS[t]}</option>)}
+      </select>
+      <textarea placeholder="Summary" value={summary} onChange={e => setSummary(e.target.value)} rows={2}
+                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+      {showAmountFields && (
+        <div className="space-y-2 bg-gray-50 rounded-md p-2">
+          <div className="flex gap-2">
+            <input type="number" placeholder={developmentType === "funding" ? "Amount" : "Amount (₹)"}
+                   value={mentionedAmount} onChange={e => setMentionedAmount(e.target.value)}
+                   className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            {developmentType === "funding"
+              ? <select value={mentionedAmountUnit} onChange={e => setMentionedAmountUnit(e.target.value)}
+                        className="rounded-md border border-gray-300 px-2 py-2 text-sm">
+                  <option value="crore">Crore</option>
+                  <option value="lakh">Lakh</option>
+                </select>
+              : <select value={pricingPeriod} onChange={e => setPricingPeriod(e.target.value)}
+                        className="rounded-md border border-gray-300 px-2 py-2 text-sm">
+                  <option value="month">/month</option>
+                  <option value="year">/year</option>
+                </select>
+            }
+          </div>
+          {developmentType === "funding" && (
+            <input type="text" placeholder="Funding round (e.g. Series A)" value={fundingRound}
+                   onChange={e => setFundingRound(e.target.value)}
+                   className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          )}
+        </div>
+      )}
+      <input type="text" placeholder="Source URL (optional)" value={sourceUrl}
+             onChange={e => setSourceUrl(e.target.value)}
+             className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+      <div className="flex gap-2">
+        <button type="button" onClick={handleSubmit} disabled={saving}
+                className="rounded-md bg-blue-600 text-white px-3 py-1.5 text-sm font-medium hover:bg-blue-700 disabled:opacity-50 transition-colors">
+          {saving ? "Adding..." : "Submit"}
+        </button>
+        <button type="button" onClick={onCancel}
+                className="rounded-md bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-200 transition-colors">
+          Cancel
+        </button>
+      </div>
+      {error && <p className="text-xs text-red-600">{error}</p>}
+    </div>
+  )
+}
+
+function CwCompetitorCard({ competitor }) {
+  const [addingDev, setAddingDev] = useState(false)
+  const [devAdded, setDevAdded] = useState(false)
+
+  return (
+    <div className="bg-white rounded-lg border border-gray-200 p-4 space-y-3">
+      <div className="flex items-start justify-between">
+        <div>
+          <p className="font-semibold text-gray-900">{competitor.competitor_name}</p>
+          <p className="text-sm text-gray-500">{competitor.category}</p>
+        </div>
+        <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-700">
+          {competitor.development_count ?? 0} developments
+        </span>
+      </div>
+      {competitor.last_known_feature_set && (
+        <p className="text-sm text-gray-700">{competitor.last_known_feature_set}</p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {formatPriceRange(competitor.price_min, competitor.price_max, competitor.pricing_period) && (
+          <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+            💲 {formatPriceRange(competitor.price_min, competitor.price_max, competitor.pricing_period)}
+          </span>
+        )}
+        {competitor.pricing_model && (
+          <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 capitalize">
+            {competitor.pricing_model}
+          </span>
+        )}
+      </div>
+      {competitor.pricing_notes && (
+        <p className="text-xs text-gray-500">{competitor.pricing_notes}</p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {(competitor.tracked_channels || []).map((ch, i) => (
+          <span key={i} className="inline-flex items-center gap-1 text-xs text-gray-600 bg-gray-50 rounded px-2 py-1">
+            <span>{CW_PLATFORM_ICONS[ch.platform] || "🔗"}</span>
+            <span className="truncate max-w-[200px]">{ch.url || ch.query}</span>
+          </span>
+        ))}
+      </div>
+      <div className="pt-1">
+        {devAdded
+          ? <span className="text-xs text-green-700">Development added ✓</span>
+          : <button type="button" onClick={() => setAddingDev(v => !v)}
+                    className="rounded-md bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-200 transition-colors">
+              {addingDev ? "Close" : "Add Development"}
+            </button>
+        }
+      </div>
+      {addingDev && (
+        <CwAddDevelopmentForm competitorId={competitor.id} onCancel={() => setAddingDev(false)}
+                              onAdded={() => { setAddingDev(false); setDevAdded(true) }} />
+      )}
+    </div>
+  )
+}
+
+function CwWatchlistTab() {
+  const [competitors, setCompetitors] = useState(null)
+  const [loadError, setLoadError] = useState("")
+
+  useEffect(() => {
+    getCompetitors()
+      .then(setCompetitors)
+      .catch(() => setLoadError("Failed to load watchlist"))
+  }, [])
+
+  if (loadError) return <p className="text-sm text-red-600">{loadError}</p>
+  if (competitors === null) return <p className="text-sm text-gray-500">Loading watchlist...</p>
+
+  return (
+    <div className="space-y-3">
+      {competitors.map(c => <CwCompetitorCard key={c.id} competitor={c} />)}
+    </div>
+  )
+}
+
+function CompetitorWatchView() {
+  const [subTab, setSubTab] = useState("feed")
+  const subTabs = [
+    { key: "feed", label: "Recent Developments" },
+    { key: "watchlist", label: "Watchlist" },
+  ]
+  return (
+    <div>
+      <div style={{ display: "flex", gap: 8, marginBottom: 20, borderBottom: "1px solid #e5e7eb" }}>
+        {subTabs.map(t => (
+          <button key={t.key} onClick={() => setSubTab(t.key)}
+                  style={{
+                    padding: "8px 14px", border: "none", background: "none", cursor: "pointer",
+                    fontWeight: subTab === t.key ? 700 : 400,
+                    color: subTab === t.key ? "#2563eb" : "#6b7280",
+                    borderBottom: subTab === t.key ? "2px solid #2563eb" : "2px solid transparent"
+                  }}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {subTab === "feed" && <CwFeedTab />}
+      {subTab === "watchlist" && <CwWatchlistTab />}
+    </div>
+  )
+}
+
+// ── SA Components ─────────────────────────────────────────────────────────────
 
 const COLORS = {
   positive: { bg: "#dcfce7", text: "#16a34a", bar: "#16a34a" },
@@ -318,6 +670,9 @@ function MentionCard({ m }) {
   )
 }
 
+function isoToday() { return new Date().toISOString().slice(0, 10) }
+function isoNDaysAgo(n) { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10) }
+
 function MentionsView() {
   const [entity, setEntity] = useState("")
   const [sentiment, setSentiment] = useState(null)
@@ -326,6 +681,9 @@ function MentionsView() {
   const [hideFirstParty, setHideFirstParty] = useState(false)
   const [platforms, setPlatforms] = useState([])
   const [mentions, setMentions] = useState(null)
+  const [dateFrom, setDateFrom] = useState(isoNDaysAgo(7))
+  const [dateTo, setDateTo]     = useState(isoToday())
+  const [dateField, setDateField] = useState("published_at")
 
   useEffect(() => {
     fetch(`${SA_API}/sentiment/platforms`)
@@ -341,11 +699,14 @@ function MentionsView() {
     if (platform) params.set("platform", platform)
     if (hideDomain.trim()) params.set("hide_domain", hideDomain.trim())
     if (hideFirstParty) params.set("hide_first_party", "true")
+    if (dateFrom) params.set("date_from", dateFrom)
+    if (dateTo)   params.set("date_to",   dateTo)
+    params.set("date_field", dateField)
     fetch(`${SA_API}/sentiment/mentions?${params}`)
       .then(r => r.json())
       .then(d => setMentions(d.mentions))
       .catch(() => setMentions([]))
-  }, [entity, sentiment, platform, hideDomain, hideFirstParty])
+  }, [entity, sentiment, platform, hideDomain, hideFirstParty, dateFrom, dateTo, dateField])
 
   const grouped = {}
   for (const m of mentions || []) {
@@ -358,6 +719,52 @@ function MentionsView() {
   return (
     <div>
       <DateRangeBanner />
+
+      {/* Date filters */}
+      <div style={{
+        background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10,
+        padding: 14, marginBottom: 16, display: "flex", flexDirection: "column", gap: 10
+      }}>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <span style={{ fontSize: 12, color: "#6b7280" }}>Filter by:</span>
+          {[["published_at", "Published date"], ["collected_at", "Collection date"]].map(([val, label]) => (
+            <button key={val} onClick={() => setDateField(val)} style={{
+              padding: "5px 12px", borderRadius: 6, border: "1px solid #d1d5db", fontSize: 12, cursor: "pointer",
+              background: dateField === val ? "#eff6ff" : "#fff",
+              color: dateField === val ? "#1d4ed8" : "#374151",
+              fontWeight: dateField === val ? 700 : 400,
+            }}>{label}</button>
+          ))}
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 12, color: "#6b7280", alignSelf: "center" }}>Quick:</span>
+          {[
+            ["Today",     isoToday(),      isoToday()     ],
+            ["Yesterday", isoNDaysAgo(1),  isoNDaysAgo(1) ],
+            ["Last 7d",   isoNDaysAgo(7),  isoToday()     ],
+            ["Last 30d",  isoNDaysAgo(30), isoToday()     ],
+          ].map(([label, from, to]) => (
+            <button key={label} onClick={() => { setDateFrom(from); setDateTo(to) }} style={{
+              padding: "5px 12px", borderRadius: 6, border: "1px solid #d1d5db", fontSize: 12, cursor: "pointer",
+              background: (dateFrom === from && dateTo === to) ? "#eff6ff" : "#fff",
+              color: (dateFrom === from && dateTo === to) ? "#1d4ed8" : "#374151",
+              fontWeight: (dateFrom === from && dateTo === to) ? 700 : 400,
+            }}>{label}</button>
+          ))}
+        </div>
+        <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+          <label style={{ fontSize: 13, color: "#374151", display: "flex", alignItems: "center", gap: 6 }}>
+            From: <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)}
+                         style={{ padding: "5px 8px", borderRadius: 6, border: "1px solid #d1d5db", fontSize: 13 }} />
+          </label>
+          <label style={{ fontSize: 13, color: "#374151", display: "flex", alignItems: "center", gap: 6 }}>
+            To: <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)}
+                       style={{ padding: "5px 8px", borderRadius: 6, border: "1px solid #d1d5db", fontSize: 13 }} />
+          </label>
+        </div>
+      </div>
+
+      {/* Existing filters */}
       <div style={{ display: "flex", gap: 12, marginBottom: 16, alignItems: "center", flexWrap: "wrap" }}>
         <select value={entity} onChange={e => setEntity(e.target.value)}
                 style={{ padding: 8, borderRadius: 6, border: "1px solid #d1d5db" }}>
@@ -402,7 +809,7 @@ function MentionsView() {
       {mentions !== null && mentions.length > 0 && (
         <p style={{ margin: "0 0 12px", fontSize: 13, color: "#6b7280" }}>
           Showing <strong>{mentions.length}</strong> mention{mentions.length !== 1 ? "s" : ""}
-          {(entity || sentiment || platform) ? " (filtered)" : " · all time"}
+          {" · "}{dateField === "published_at" ? "published" : "collected"} {dateFrom} → {dateTo}
         </p>
       )}
 
@@ -475,6 +882,7 @@ function WhatsNewView() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [emailStatus, setEmailStatus] = useState(null) // null | "sending" | "sent" | "error"
+  const [emailTo, setEmailTo] = useState("")
 
   useEffect(() => {
     setLoading(true)
@@ -492,8 +900,13 @@ function WhatsNewView() {
   }, [])
 
   function sendEmail() {
+    if (!emailTo.trim()) return
     setEmailStatus("sending")
-    fetch(`${SA_API}/email/send-whats-new`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) })
+    fetch(`${SA_API}/email/send-whats-new`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ to_email: emailTo.trim() }),
+    })
       .then(r => r.json())
       .then(data => {
         setEmailStatus(data.status === "sent" ? "sent" : "error")
@@ -552,18 +965,30 @@ function WhatsNewView() {
             >{n}</button>
           ))}
           <div style={{ width: 1, height: 28, background: "#e5e7eb", margin: "0 4px" }} />
+          <input
+            type="email"
+            placeholder="Recipient email"
+            value={emailTo}
+            onChange={e => setEmailTo(e.target.value)}
+            onKeyDown={e => e.key === "Enter" && sendEmail()}
+            style={{
+              padding: "6px 10px", borderRadius: 6, border: "1px solid #d1d5db",
+              fontSize: 13, width: 200, outline: "none",
+            }}
+          />
           <button
             onClick={sendEmail}
-            disabled={emailStatus === "sending"}
+            disabled={emailStatus === "sending" || !emailTo.trim()}
             style={{
-              padding: "6px 16px", borderRadius: 6, cursor: emailStatus === "sending" ? "not-allowed" : "pointer",
+              padding: "6px 16px", borderRadius: 6,
+              cursor: (emailStatus === "sending" || !emailTo.trim()) ? "not-allowed" : "pointer",
               fontSize: 13, border: "1px solid #d1d5db",
               background: emailStatus === "sent" ? "#dcfce7" : emailStatus === "error" ? "#fee2e2" : "#fff",
               color: emailStatus === "sent" ? "#16a34a" : emailStatus === "error" ? "#dc2626" : "#374151",
-              fontWeight: 500, opacity: emailStatus === "sending" ? 0.6 : 1,
+              fontWeight: 500, opacity: (emailStatus === "sending" || !emailTo.trim()) ? 0.5 : 1,
             }}
           >
-            {emailStatus === "sending" ? "Sending…" : emailStatus === "sent" ? "Sent!" : emailStatus === "error" ? "Failed" : "Send Email"}
+            {emailStatus === "sending" ? "Sending…" : emailStatus === "sent" ? "Sent!" : emailStatus === "error" ? "Failed" : "Send"}
           </button>
         </div>
       </div>
@@ -674,6 +1099,7 @@ export default function Dashboard() {
     { key: "compare",   label: "Compare" },
     { key: "mentions",  label: "Mentions Feed" },
     { key: "trends",    label: "Trends" },
+    { key: "watch",     label: "Competitor Watch" },
   ]
 
   return (
@@ -725,6 +1151,7 @@ export default function Dashboard() {
         {view === "compare"   && <CompareView compare={compare} />}
         {view === "mentions"  && <MentionsView />}
         {view === "trends"    && <TrendsView />}
+        {view === "watch"     && <CompetitorWatchView />}
       </main>
     </div>
   )
