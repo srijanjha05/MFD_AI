@@ -3,14 +3,16 @@
 import { useEffect, useState } from "react";
 import { getSettings, patchSettings, getCompetitors, addCompetitor, removeCompetitor } from "@/lib/api";
 import { formatPriceRange } from "@/lib/competitorFormat";
+import Button from "@/components/ui/Button";
+import Card from "@/components/ui/Card";
 
 function ToggleRow({ label, checked, onChange, badge }) {
   return (
     <div className="flex items-center justify-between py-2">
       <div className="flex items-center gap-2">
-        <span className="text-sm font-medium text-gray-800">{label}</span>
+        <span className="text-sm font-medium text-white">{label}</span>
         {badge && (
-          <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+          <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30">
             {badge}
           </span>
         )}
@@ -19,7 +21,7 @@ function ToggleRow({ label, checked, onChange, badge }) {
         type="button"
         onClick={() => onChange(!checked)}
         className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-          checked ? "bg-blue-600" : "bg-gray-300"
+          checked ? "bg-ce-teal" : "bg-ce-border"
         }`}
       >
         <span
@@ -40,6 +42,8 @@ const PLATFORM_ICONS = {
   twitter: "🐦",
   youtube: "📺",
 };
+
+const inputClass = "w-full rounded-lg border border-ce-border bg-ce-elevated px-3 py-2 text-sm text-white placeholder-ce-subtle focus:outline-none focus:ring-1 focus:ring-ce-teal focus:border-ce-teal";
 
 function CompetitorWatchlistSection() {
   const [competitors, setCompetitors] = useState(null);
@@ -110,22 +114,22 @@ function CompetitorWatchlistSection() {
   }
 
   return (
-    <section className="bg-white rounded-lg border border-gray-200 p-4">
-      <h2 className="text-sm font-semibold text-gray-900 mb-3">Competitor Watchlist</h2>
+    <Card className="p-5">
+      <h2 className="text-sm font-semibold text-white mb-3">Competitor Watchlist</h2>
 
-      {loadError && <p className="text-sm text-red-600 mb-2">{loadError}</p>}
+      {loadError && <p className="text-sm text-red-400 mb-2">{loadError}</p>}
 
       {competitors === null ? (
-        <p className="text-sm text-gray-500">Loading competitors...</p>
+        <p className="text-sm text-ce-subtle">Loading competitors...</p>
       ) : competitors.length === 0 ? (
-        <p className="text-sm text-gray-400 mb-3">No competitors tracked yet</p>
+        <p className="text-sm text-ce-subtle mb-3">No competitors tracked yet</p>
       ) : (
-        <div className="divide-y divide-gray-100 mb-4">
+        <div className="divide-y divide-ce-border mb-4">
           {competitors.map((c) => (
-            <div key={c.id} className="flex items-center justify-between py-2">
+            <div key={c.id} className="flex items-center justify-between py-2.5">
               <div>
-                <p className="text-sm font-medium text-gray-800">{c.competitor_name}</p>
-                <p className="text-xs text-gray-500 mb-1">
+                <p className="text-sm font-medium text-white">{c.competitor_name}</p>
+                <p className="text-xs text-ce-subtle mb-1">
                   {c.category} · {(c.tracked_channels || []).length} channel
                   {(c.tracked_channels || []).length === 1 ? "" : "s"}
                   {formatPriceRange(c.price_min, c.price_max, c.pricing_period) &&
@@ -135,7 +139,7 @@ function CompetitorWatchlistSection() {
                   {(c.tracked_channels || []).map((ch, i) => (
                     <span
                       key={i}
-                      className="inline-flex items-center gap-1 text-xs text-gray-600 bg-gray-50 rounded px-1.5 py-0.5"
+                      className="inline-flex items-center gap-1 text-xs text-ce-muted bg-ce-elevated rounded px-1.5 py-0.5"
                     >
                       <span>{PLATFORM_ICONS[ch.platform] || "🔗"}</span>
                       <span className="truncate max-w-[180px]">{ch.url || ch.query}</span>
@@ -143,40 +147,24 @@ function CompetitorWatchlistSection() {
                   ))}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => handleRemove(c)}
-                className="rounded-md bg-red-50 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-100 transition-colors"
-              >
+              <Button variant="danger" size="sm" onClick={() => handleRemove(c)}>
                 Remove
-              </button>
+              </Button>
             </div>
           ))}
         </div>
       )}
 
-      <div className="border-t border-gray-100 pt-3 space-y-2">
-        <p className="text-xs font-medium text-gray-700">Add Competitor</p>
-        <input
-          type="text"
-          placeholder="Name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-        />
-        <input
-          type="text"
-          placeholder="Category"
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-          className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-        />
+      <div className="border-t border-ce-border pt-3 space-y-2">
+        <p className="text-xs font-medium text-ce-muted">Add Competitor</p>
+        <input type="text" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
+        <input type="text" placeholder="Category" value={category} onChange={(e) => setCategory(e.target.value)} className={inputClass} />
         <input
           type="text"
           placeholder="Tracked channels (comma-separated URLs)"
           value={channels}
           onChange={(e) => setChannels(e.target.value)}
-          className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className={inputClass}
         />
         <div className="flex gap-2">
           <input
@@ -184,14 +172,14 @@ function CompetitorWatchlistSection() {
             placeholder="Price min (₹)"
             value={priceMin}
             onChange={(e) => setPriceMin(e.target.value)}
-            className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className={`flex-1 ${inputClass}`}
           />
           <input
             type="number"
             placeholder="Price max (₹)"
             value={priceMax}
             onChange={(e) => setPriceMax(e.target.value)}
-            className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className={`flex-1 ${inputClass}`}
           />
         </div>
         <input
@@ -199,19 +187,14 @@ function CompetitorWatchlistSection() {
           placeholder="Pricing model (e.g. subscription, freemium)"
           value={pricingModel}
           onChange={(e) => setPricingModel(e.target.value)}
-          className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className={inputClass}
         />
-        <button
-          type="button"
-          onClick={handleAdd}
-          disabled={adding}
-          className="rounded-md bg-blue-600 text-white px-3 py-1.5 text-sm font-medium hover:bg-blue-700 disabled:opacity-50 transition-colors"
-        >
+        <Button variant="primary" size="sm" onClick={handleAdd} disabled={adding} loading={adding}>
           {adding ? "Adding..." : "Add"}
-        </button>
-        {addError && <p className="text-xs text-red-600">{addError}</p>}
+        </Button>
+        {addError && <p className="text-xs text-red-400">{addError}</p>}
       </div>
-    </section>
+    </Card>
   );
 }
 
@@ -270,95 +253,91 @@ export default function SettingsPage() {
   }
 
   if (!form) {
-    return <p className="text-sm text-gray-500">Loading settings...</p>;
+    return (
+      <div className="p-6">
+        <p className="text-sm text-ce-subtle">Loading settings...</p>
+      </div>
+    );
   }
 
   return (
-    <div className="max-w-2xl space-y-8">
-      <h1 className="text-2xl font-semibold text-gray-900">Settings</h1>
+    <div className="p-6 animate-fade-in">
+      <div className="max-w-2xl space-y-6">
+        <h1 className="text-2xl font-bold text-white">Settings</h1>
 
-      {/* Section 1 — approval policy banner (read-only, locked in V2) */}
-      <div className="bg-blue-50 border border-blue-200 text-blue-800 text-sm rounded-md p-3">
-        {form.approval_note}
-      </div>
+        {/* Section 1 — approval policy banner (read-only, locked in V2) */}
+        <div className="bg-ce-teal/10 border border-ce-teal/30 text-ce-teal text-sm rounded-lg p-3">
+          {form.approval_note}
+        </div>
 
-      {/* Section 2 — login dormancy thresholds */}
-      <section className="bg-white rounded-lg border border-gray-200 p-4">
-        <h2 className="text-sm font-semibold text-gray-900 mb-2">Login dormancy thresholds</h2>
-        <p className="text-xs text-gray-500 mb-3">
-          Days since last login that trigger a dormancy alert (comma-separated).
-        </p>
-        <input
-          type="text"
-          value={dormancyText}
-          onChange={(e) => setDormancyText(e.target.value)}
-          className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-        />
-      </section>
+        {/* Section 2 — login dormancy thresholds */}
+        <Card className="p-5">
+          <h2 className="text-sm font-semibold text-white mb-2">Login dormancy thresholds</h2>
+          <p className="text-xs text-ce-subtle mb-3">
+            Days since last login that trigger a dormancy alert (comma-separated).
+          </p>
+          <input type="text" value={dormancyText} onChange={(e) => setDormancyText(e.target.value)} className={inputClass} />
+        </Card>
 
-      {/* Section 3 — transaction dormancy thresholds */}
-      <section className="bg-white rounded-lg border border-gray-200 p-4">
-        <h2 className="text-sm font-semibold text-gray-900 mb-2">Transaction dormancy thresholds</h2>
-        <p className="text-xs text-gray-500 mb-3">
-          Days since last transaction that trigger a dormancy alert (comma-separated).
-        </p>
-        <input
-          type="text"
-          value={transactionDormancyText}
-          onChange={(e) => setTransactionDormancyText(e.target.value)}
-          className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-        />
-      </section>
+        {/* Section 3 — transaction dormancy thresholds */}
+        <Card className="p-5">
+          <h2 className="text-sm font-semibold text-white mb-2">Transaction dormancy thresholds</h2>
+          <p className="text-xs text-ce-subtle mb-3">
+            Days since last transaction that trigger a dormancy alert (comma-separated).
+          </p>
+          <input
+            type="text"
+            value={transactionDormancyText}
+            onChange={(e) => setTransactionDormancyText(e.target.value)}
+            className={inputClass}
+          />
+        </Card>
 
-      {/* Section 4 — feature adoption gap */}
-      <section className="bg-white rounded-lg border border-gray-200 p-4">
-        <h2 className="text-sm font-semibold text-gray-900 mb-2">Feature adoption gap</h2>
-        <p className="text-xs text-gray-500 mb-3">
-          Days since onboarding before flagging an unused feature.
-        </p>
-        <input
-          type="number"
-          min={0}
-          value={form.feature_adoption_gap_days}
-          onChange={(e) => update("feature_adoption_gap_days", Number(e.target.value))}
-          className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-        />
-      </section>
+        {/* Section 4 — feature adoption gap */}
+        <Card className="p-5">
+          <h2 className="text-sm font-semibold text-white mb-2">Feature adoption gap</h2>
+          <p className="text-xs text-ce-subtle mb-3">
+            Days since onboarding before flagging an unused feature.
+          </p>
+          <input
+            type="number"
+            min={0}
+            value={form.feature_adoption_gap_days}
+            onChange={(e) => update("feature_adoption_gap_days", Number(e.target.value))}
+            className={inputClass}
+          />
+        </Card>
 
-      {/* Section 5 — payment risk detection */}
-      <section className="bg-white rounded-lg border border-gray-200 p-4">
-        <h2 className="text-sm font-semibold text-gray-900 mb-2">Payment risk detection</h2>
-        <ToggleRow
-          label="Flag failed payments as PAYMENT_RISK alerts"
-          checked={form.payment_risk_enabled}
-          onChange={(v) => update("payment_risk_enabled", v)}
-        />
-      </section>
+        {/* Section 5 — payment risk detection */}
+        <Card className="p-5">
+          <h2 className="text-sm font-semibold text-white mb-2">Payment risk detection</h2>
+          <ToggleRow
+            label="Flag failed payments as PAYMENT_RISK alerts"
+            checked={form.payment_risk_enabled}
+            onChange={(v) => update("payment_risk_enabled", v)}
+          />
+        </Card>
 
-      {/* Section 6 — auto-approve (locked, read-only in V2) */}
-      <section className="bg-white rounded-lg border border-gray-200 p-4">
-        <h2 className="text-sm font-semibold text-gray-900 mb-2">Auto-approve</h2>
-        <ToggleRow label="Auto-approve enabled" checked={form.auto_approve_locked} onChange={() => {}} />
-        <p className="text-xs text-gray-500 mt-1">
-          Locked — no auto-approve exceptions exist in V2. Every MFD-facing message requires RM approval.
-        </p>
-      </section>
+        {/* Section 6 — auto-approve (locked, read-only in V2) */}
+        <Card className="p-5">
+          <h2 className="text-sm font-semibold text-white mb-2">Auto-approve</h2>
+          <ToggleRow label="Auto-approve enabled" checked={form.auto_approve_locked} onChange={() => {}} />
+          <p className="text-xs text-ce-subtle mt-1">
+            Locked — no auto-approve exceptions exist in V2. Every MFD-facing message requires RM approval.
+          </p>
+        </Card>
 
-      {/* Section 7 — Competitor Watchlist */}
-      <CompetitorWatchlistSection />
+        {/* Section 7 — Competitor Watchlist */}
+        <CompetitorWatchlistSection />
 
-      {/* Save */}
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={saving}
-          className="rounded-md bg-blue-600 text-white px-4 py-2 text-sm font-medium hover:bg-blue-700 disabled:opacity-50 transition-colors"
-        >
-          {saving ? "Saving..." : "Save"}
-        </button>
-        {message && <span className="text-sm text-green-600">{message}</span>}
-        {error && <span className="text-sm text-red-600">{error}</span>}
+        {/* Save */}
+        <div className="flex items-center gap-3">
+          <Button variant="primary" onClick={handleSave} disabled={saving} loading={saving}>
+            {saving ? "Saving..." : "Save"}
+          </Button>
+          {message && <span className="text-sm text-emerald-400">{message}</span>}
+          {error && <span className="text-sm text-red-400">{error}</span>}
+        </div>
       </div>
     </div>
   );

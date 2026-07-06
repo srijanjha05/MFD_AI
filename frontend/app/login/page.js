@@ -29,56 +29,80 @@ export default function LoginPage() {
     }
   }
 
+  const inputClass =
+    "w-full bg-ce-elevated border border-ce-border rounded-lg px-4 py-3 text-white placeholder-ce-subtle focus:outline-none focus:border-ce-teal focus:ring-1 focus:ring-ce-teal text-sm";
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
-      <div className="w-full max-w-sm bg-white p-8 rounded-lg shadow-sm border border-gray-200">
-        <h1 className="text-xl font-semibold text-gray-900 mb-6 text-center">
-          MFD AI Marketing Manager
-        </h1>
+    <div className="min-h-screen bg-ce-navy flex">
+      {/* Left panel */}
+      <div className="hidden lg:flex flex-col justify-center px-16 w-2/5 bg-ce-card border-r border-ce-border relative overflow-hidden">
+        <div className="absolute inset-0 bg-gradient-to-br from-ce-teal/5 to-transparent pointer-events-none" />
+        <div className="absolute -bottom-32 -left-32 w-96 h-96 bg-ce-teal/5 rounded-full blur-3xl pointer-events-none" />
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Username
-            </label>
-            <input
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="rajesh"
-              className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+        <div className="relative z-10">
+          <div className="mb-12">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo-full.png" alt="Compass" className="h-10 w-auto max-w-[220px] object-contain object-left" />
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Password
-            </label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="demo123"
-              className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+          <h1 className="text-3xl font-bold text-white mb-3">Internal RM Platform</h1>
+          <p className="text-ce-muted text-base mb-12">AI-powered tools for relationship managers</p>
+
+          <div className="space-y-4">
+            {["Real-time MFD health monitoring", "AI-generated engagement alerts", "Competitive intelligence dashboard"].map((f) => (
+              <div key={f} className="flex items-center gap-3">
+                <div className="w-1.5 h-1.5 bg-ce-teal rounded-full flex-shrink-0" />
+                <span className="text-ce-muted text-sm">{f}</span>
+              </div>
+            ))}
           </div>
+        </div>
+      </div>
 
-          {error && (
-            <p className="text-sm text-red-600">{error}</p>
-          )}
+      {/* Right panel — login form */}
+      <div className="flex-1 flex items-center justify-center p-8">
+        <div className="w-full max-w-md">
+          <div className="bg-ce-card border border-ce-border rounded-2xl p-10 shadow-card border-t-2 border-t-ce-teal">
+            <h2 className="text-2xl font-bold text-white mb-1">Welcome back</h2>
+            <p className="text-ce-muted text-sm mb-8">Sign in to your workspace</p>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-md bg-blue-600 text-white py-2 text-sm font-medium hover:bg-blue-700 disabled:opacity-50 transition-colors"
-          >
-            {loading ? "Logging in..." : "Login"}
-          </button>
-        </form>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-ce-muted mb-1">Username</label>
+                <input
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="rajesh"
+                  className={inputClass}
+                />
+              </div>
 
-        <p className="text-xs text-gray-500 text-center mt-4">
-          Demo credentials: rajesh / demo123
-        </p>
+              <div>
+                <label className="block text-sm font-medium text-ce-muted mb-1">Password</label>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="demo123"
+                  className={inputClass}
+                />
+              </div>
+
+              {error && <p className="text-sm text-red-400">{error}</p>}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full bg-ce-teal hover:bg-ce-teal-dark text-white font-semibold py-3 rounded-lg transition-colors disabled:opacity-50"
+              >
+                {loading ? "Logging in..." : "Login"}
+              </button>
+            </form>
+
+            <p className="text-xs text-ce-subtle text-center mt-4">Demo credentials: rajesh / demo123</p>
+          </div>
+        </div>
       </div>
     </div>
   );

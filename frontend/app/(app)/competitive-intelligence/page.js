@@ -5,372 +5,28 @@ import {
   BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
   ResponsiveContainer, LineChart, Line
 } from "recharts"
-import { getCompetitors, getAllDevelopments, addCompetitorDevelopment } from "@/lib/api"
-import { formatMentionedAmount, formatPriceRange } from "@/lib/competitorFormat"
+import Button from "@/components/ui/Button"
+import { RefreshCw } from "lucide-react"
 
 const SA_API = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api") + "/sa"
 
-// ── Competitor Watch ──────────────────────────────────────────────────────────
-
-const CW_TYPE_COLORS = {
-  funding: "bg-green-100 text-green-800",
-  partnership: "bg-blue-100 text-blue-800",
-  leadership_change: "bg-purple-100 text-purple-800",
-  pricing_change: "bg-orange-100 text-orange-800",
-  feature_launch: "bg-sky-100 text-sky-800",
-  other: "bg-gray-100 text-gray-700",
-}
-
-const CW_TYPE_LABELS = {
-  funding: "💰 Funding",
-  partnership: "🤝 Partnership",
-  leadership_change: "👤 Leadership",
-  pricing_change: "💲 Pricing",
-  feature_launch: "🚀 Feature Launch",
-  other: "📌 Other",
-}
-
-const CW_PLATFORM_ICONS = {
-  linkedin: "💼",
-  google_news: "📰",
-  reddit: "🟠",
-  newsapi: "📡",
-  twitter: "🐦",
-  youtube: "📺",
-}
-
-function cwRelevanceTier(score) {
-  if (score >= 70) return { label: "🔴 High", className: "bg-red-100 text-red-800" }
-  if (score >= 40) return { label: "🟡 Medium", className: "bg-amber-100 text-amber-800" }
-  return { label: "⚪ Low", className: "bg-gray-100 text-gray-700" }
-}
-
-function cwFormatDate(value) {
-  if (!value) return ""
-  const d = new Date(value)
-  const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
-  return `${String(d.getDate()).padStart(2,"0")} ${months[d.getMonth()]} ${d.getFullYear()}`
-}
-
-function CwTypeBadge({ type }) {
-  return (
-    <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${CW_TYPE_COLORS[type] || CW_TYPE_COLORS.other}`}>
-      {CW_TYPE_LABELS[type] || type}
-    </span>
-  )
-}
-
-function CwRelevanceBadge({ score }) {
-  const tier = cwRelevanceTier(score)
-  return (
-    <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${tier.className}`}>
-      {tier.label} ({score})
-    </span>
-  )
-}
-
-function CwAmountBadge({ development }) {
-  const formatted = formatMentionedAmount(
-    development.mentioned_amount,
-    development.mentioned_amount_unit,
-    development.mentioned_currency
-  )
-  if (!formatted) return null
-  return (
-    <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-      {formatted}
-      {development.funding_round ? ` · ${development.funding_round}` : ""}
-      {development.pricing_period ? `/${development.pricing_period}` : ""}
-    </span>
-  )
-}
-
-function CwDevelopmentCard({ development }) {
-  return (
-    <div className="bg-white rounded-lg border border-gray-200 p-4 space-y-2">
-      <div className="flex items-start justify-between">
-        <div className="space-y-1">
-          <p className="font-semibold text-gray-900">{development.competitor_name}</p>
-          <div className="flex items-center gap-2">
-            <CwTypeBadge type={development.development_type} />
-            <CwAmountBadge development={development} />
-          </div>
-        </div>
-        <CwRelevanceBadge score={development.relevance_score} />
-      </div>
-      <p className="text-sm text-gray-700">{development.summary}</p>
-      <div className="flex items-center justify-between text-xs text-gray-500">
-        <span>{cwFormatDate(development.detected_date)}</span>
-        {development.source_url && (
-          <a href={development.source_url} target="_blank" rel="noopener noreferrer"
-             className="text-blue-600 hover:underline">
-            View source →
-          </a>
-        )}
-      </div>
-    </div>
-  )
-}
-
-function CwFeedTab() {
-  const [developments, setDevelopments] = useState(null)
-  const [competitors, setCompetitors] = useState([])
-  const [loadError, setLoadError] = useState("")
-  const [competitorFilter, setCompetitorFilter] = useState("all")
-  const [typeFilter, setTypeFilter] = useState("all")
-
-  useEffect(() => {
-    Promise.all([getAllDevelopments(), getCompetitors()])
-      .then(([devs, comps]) => { setDevelopments(devs); setCompetitors(comps) })
-      .catch(() => setLoadError("Failed to load competitor developments"))
-  }, [])
-
-  if (loadError) return <p className="text-sm text-red-600">{loadError}</p>
-  if (developments === null) return <p className="text-sm text-gray-500">Loading developments...</p>
-
-  const filtered = developments.filter(d => {
-    if (competitorFilter !== "all" && d.competitor_id !== competitorFilter) return false
-    if (typeFilter !== "all" && d.development_type !== typeFilter) return false
-    return true
-  })
-
-  const high = filtered.filter(d => d.relevance_score >= 70).length
-  const medium = filtered.filter(d => d.relevance_score >= 40 && d.relevance_score < 70).length
-  const low = filtered.filter(d => d.relevance_score < 40).length
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap gap-3">
-        <select value={competitorFilter} onChange={e => setCompetitorFilter(e.target.value)}
-                className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-          <option value="all">All Competitors</option>
-          {competitors.map(c => <option key={c.id} value={c.id}>{c.competitor_name}</option>)}
-        </select>
-        <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)}
-                className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-          <option value="all">All Types</option>
-          {Object.keys(CW_TYPE_LABELS).map(t => <option key={t} value={t}>{CW_TYPE_LABELS[t]}</option>)}
-        </select>
-      </div>
-      <p className="text-sm text-gray-600">
-        Showing {filtered.length} development{filtered.length === 1 ? "" : "s"} &nbsp;|&nbsp;
-        🔴 High: {high} &nbsp;🟡 Medium: {medium} &nbsp;⚪ Low: {low}
-      </p>
-      <div className="space-y-3">
-        {filtered.length === 0
-          ? <p className="text-sm text-gray-500">No developments match the current filters.</p>
-          : filtered.map(d => <CwDevelopmentCard key={d.id} development={d} />)
-        }
-      </div>
-    </div>
-  )
-}
-
-function CwAddDevelopmentForm({ competitorId, onAdded, onCancel }) {
-  const [developmentType, setDevelopmentType] = useState("feature_launch")
-  const [summary, setSummary] = useState("")
-  const [sourceUrl, setSourceUrl] = useState("")
-  const [mentionedAmount, setMentionedAmount] = useState("")
-  const [mentionedAmountUnit, setMentionedAmountUnit] = useState("crore")
-  const [fundingRound, setFundingRound] = useState("")
-  const [pricingPeriod, setPricingPeriod] = useState("month")
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState("")
-
-  const showAmountFields = developmentType === "funding" || developmentType === "pricing_change"
-
-  async function handleSubmit() {
-    if (!summary.trim()) return
-    setSaving(true)
-    setError("")
-    try {
-      await addCompetitorDevelopment(competitorId, {
-        development_type: developmentType,
-        summary: summary.trim(),
-        source_url: sourceUrl.trim() || undefined,
-        mentioned_amount: mentionedAmount.trim() ? Number(mentionedAmount) : undefined,
-        mentioned_amount_unit: mentionedAmount.trim() && developmentType === "funding" ? mentionedAmountUnit : undefined,
-        funding_round: developmentType === "funding" ? fundingRound.trim() || undefined : undefined,
-        pricing_period: developmentType === "pricing_change" && mentionedAmount.trim() ? pricingPeriod : undefined,
-      })
-      onAdded()
-    } catch {
-      setError("Failed to add development")
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <div className="border-t border-gray-100 pt-3 mt-3 space-y-2">
-      <select value={developmentType} onChange={e => setDevelopmentType(e.target.value)}
-              className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-        {Object.keys(CW_TYPE_LABELS).map(t => <option key={t} value={t}>{CW_TYPE_LABELS[t]}</option>)}
-      </select>
-      <textarea placeholder="Summary" value={summary} onChange={e => setSummary(e.target.value)} rows={2}
-                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-      {showAmountFields && (
-        <div className="space-y-2 bg-gray-50 rounded-md p-2">
-          <div className="flex gap-2">
-            <input type="number" placeholder={developmentType === "funding" ? "Amount" : "Amount (₹)"}
-                   value={mentionedAmount} onChange={e => setMentionedAmount(e.target.value)}
-                   className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-            {developmentType === "funding"
-              ? <select value={mentionedAmountUnit} onChange={e => setMentionedAmountUnit(e.target.value)}
-                        className="rounded-md border border-gray-300 px-2 py-2 text-sm">
-                  <option value="crore">Crore</option>
-                  <option value="lakh">Lakh</option>
-                </select>
-              : <select value={pricingPeriod} onChange={e => setPricingPeriod(e.target.value)}
-                        className="rounded-md border border-gray-300 px-2 py-2 text-sm">
-                  <option value="month">/month</option>
-                  <option value="year">/year</option>
-                </select>
-            }
-          </div>
-          {developmentType === "funding" && (
-            <input type="text" placeholder="Funding round (e.g. Series A)" value={fundingRound}
-                   onChange={e => setFundingRound(e.target.value)}
-                   className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-          )}
-        </div>
-      )}
-      <input type="text" placeholder="Source URL (optional)" value={sourceUrl}
-             onChange={e => setSourceUrl(e.target.value)}
-             className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-      <div className="flex gap-2">
-        <button type="button" onClick={handleSubmit} disabled={saving}
-                className="rounded-md bg-blue-600 text-white px-3 py-1.5 text-sm font-medium hover:bg-blue-700 disabled:opacity-50 transition-colors">
-          {saving ? "Adding..." : "Submit"}
-        </button>
-        <button type="button" onClick={onCancel}
-                className="rounded-md bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-200 transition-colors">
-          Cancel
-        </button>
-      </div>
-      {error && <p className="text-xs text-red-600">{error}</p>}
-    </div>
-  )
-}
-
-function CwCompetitorCard({ competitor }) {
-  const [addingDev, setAddingDev] = useState(false)
-  const [devAdded, setDevAdded] = useState(false)
-
-  return (
-    <div className="bg-white rounded-lg border border-gray-200 p-4 space-y-3">
-      <div className="flex items-start justify-between">
-        <div>
-          <p className="font-semibold text-gray-900">{competitor.competitor_name}</p>
-          <p className="text-sm text-gray-500">{competitor.category}</p>
-        </div>
-        <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-700">
-          {competitor.development_count ?? 0} developments
-        </span>
-      </div>
-      {competitor.last_known_feature_set && (
-        <p className="text-sm text-gray-700">{competitor.last_known_feature_set}</p>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        {formatPriceRange(competitor.price_min, competitor.price_max, competitor.pricing_period) && (
-          <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-            💲 {formatPriceRange(competitor.price_min, competitor.price_max, competitor.pricing_period)}
-          </span>
-        )}
-        {competitor.pricing_model && (
-          <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 capitalize">
-            {competitor.pricing_model}
-          </span>
-        )}
-      </div>
-      {competitor.pricing_notes && (
-        <p className="text-xs text-gray-500">{competitor.pricing_notes}</p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {(competitor.tracked_channels || []).map((ch, i) => (
-          <span key={i} className="inline-flex items-center gap-1 text-xs text-gray-600 bg-gray-50 rounded px-2 py-1">
-            <span>{CW_PLATFORM_ICONS[ch.platform] || "🔗"}</span>
-            <span className="truncate max-w-[200px]">{ch.url || ch.query}</span>
-          </span>
-        ))}
-      </div>
-      <div className="pt-1">
-        {devAdded
-          ? <span className="text-xs text-green-700">Development added ✓</span>
-          : <button type="button" onClick={() => setAddingDev(v => !v)}
-                    className="rounded-md bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-200 transition-colors">
-              {addingDev ? "Close" : "Add Development"}
-            </button>
-        }
-      </div>
-      {addingDev && (
-        <CwAddDevelopmentForm competitorId={competitor.id} onCancel={() => setAddingDev(false)}
-                              onAdded={() => { setAddingDev(false); setDevAdded(true) }} />
-      )}
-    </div>
-  )
-}
-
-function CwWatchlistTab() {
-  const [competitors, setCompetitors] = useState(null)
-  const [loadError, setLoadError] = useState("")
-
-  useEffect(() => {
-    getCompetitors()
-      .then(setCompetitors)
-      .catch(() => setLoadError("Failed to load watchlist"))
-  }, [])
-
-  if (loadError) return <p className="text-sm text-red-600">{loadError}</p>
-  if (competitors === null) return <p className="text-sm text-gray-500">Loading watchlist...</p>
-
-  return (
-    <div className="space-y-3">
-      {competitors.map(c => <CwCompetitorCard key={c.id} competitor={c} />)}
-    </div>
-  )
-}
-
-function CompetitorWatchView() {
-  const [subTab, setSubTab] = useState("feed")
-  const subTabs = [
-    { key: "feed", label: "Recent Developments" },
-    { key: "watchlist", label: "Watchlist" },
-  ]
-  return (
-    <div>
-      <div style={{ display: "flex", gap: 8, marginBottom: 20, borderBottom: "1px solid #e5e7eb" }}>
-        {subTabs.map(t => (
-          <button key={t.key} onClick={() => setSubTab(t.key)}
-                  style={{
-                    padding: "8px 14px", border: "none", background: "none", cursor: "pointer",
-                    fontWeight: subTab === t.key ? 700 : 400,
-                    color: subTab === t.key ? "#2563eb" : "#6b7280",
-                    borderBottom: subTab === t.key ? "2px solid #2563eb" : "2px solid transparent"
-                  }}>
-            {t.label}
-          </button>
-        ))}
-      </div>
-      {subTab === "feed" && <CwFeedTab />}
-      {subTab === "watchlist" && <CwWatchlistTab />}
-    </div>
-  )
-}
+const CHART_GRID = "#1e3a52"
+const CHART_TICK = "#a0b4c8"
+const TOOLTIP_STYLE = { background: "#162d45", border: "1px solid #1e3a52", borderRadius: 8, color: "#fff", fontSize: 12 }
 
 // ── SA Components ─────────────────────────────────────────────────────────────
 
 const COLORS = {
-  positive: { bg: "#dcfce7", text: "#16a34a", bar: "#16a34a" },
-  negative: { bg: "#fee2e2", text: "#dc2626", bar: "#dc2626" },
-  neutral:  { bg: "#f3f4f6", text: "#6b7280", bar: "#9ca3af" },
-  mixed:    { bg: "#fef3c7", text: "#d97706", bar: "#d97706" },
+  positive: { bg: "bg-emerald-500/20", text: "text-emerald-400", border: "border-emerald-500/30", bar: "#34d399" },
+  negative: { bg: "bg-red-500/20",     text: "text-red-400",     border: "border-red-500/30",     bar: "#f87171" },
+  neutral:  { bg: "bg-slate-500/20",   text: "text-slate-400",   border: "border-slate-500/30",   bar: "#94a3b8" },
+  mixed:    { bg: "bg-purple-500/20",  text: "text-purple-400",  border: "border-purple-500/30",  bar: "#c084fc" },
 }
 
 const ENTITY_COLORS = {
-  "Compoundexpress": "#2563eb",
-  "Investwell":      "#059669",
-  "RedVision":       "#0ea5e9",
+  "Compoundexpress": "#00c5b0",
+  "Investwell":      "#60a5fa",
+  "RedVision":       "#38bdf8",
 }
 
 const ENTITY_NAMES = ["Compoundexpress", "Investwell", "RedVision"]
@@ -379,10 +35,7 @@ const SENTIMENTS = ["positive", "negative", "neutral", "mixed"]
 function SentimentBadge({ sentiment }) {
   const c = COLORS[sentiment] || COLORS.neutral
   return (
-    <span style={{
-      background: c.bg, color: c.text, padding: "2px 10px",
-      borderRadius: 12, fontSize: 12, fontWeight: 600, textTransform: "capitalize"
-    }}>
+    <span className={`${c.bg} ${c.text} border ${c.border} px-2.5 py-0.5 rounded-full text-xs font-semibold capitalize`}>
       {sentiment}
     </span>
   )
@@ -398,7 +51,7 @@ function SentimentBar({ summary }) {
     { key: "mixed",    pct: summary.mixed_pct    },
   ]
   return (
-    <div style={{ display: "flex", height: 10, borderRadius: 6, overflow: "hidden", width: "100%" }}>
+    <div className="flex h-2.5 rounded-md overflow-hidden w-full gap-px">
       {segs.map(s => s.pct > 0 && (
         <div key={s.key} style={{ width: `${s.pct}%`, background: COLORS[s.key].bar }} />
       ))}
@@ -419,27 +72,20 @@ function dominantSentiment(summary) {
 function EntityCard({ entity, hasData, summary }) {
   if (!hasData || !summary) {
     return (
-      <div style={{
-        background: "#fff", border: "1px solid #e5e7eb", borderRadius: 12,
-        padding: 20, opacity: 0.55
-      }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <span style={{
-            width: 10, height: 10, borderRadius: "50%",
-            background: ENTITY_COLORS[entity] || "#9ca3af", flexShrink: 0
-          }} />
-          <h3 style={{ margin: 0, color: "#374151", fontSize: 15 }}>{entity}</h3>
+      <div className="bg-ce-card border border-ce-border rounded-xl p-5 opacity-55">
+        <div className="flex items-center gap-2.5">
+          <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: ENTITY_COLORS[entity] || "#5a7a94" }} />
+          <h3 className="text-white text-[15px] font-semibold m-0">{entity}</h3>
         </div>
-        <p style={{ color: "#9ca3af", marginTop: 8, fontSize: 13 }}>No data collected yet</p>
+        <p className="text-ce-subtle mt-2 text-[13px]">No data collected yet</p>
       </div>
     )
   }
 
   const dom = dominantSentiment(summary)
-  const borderColor = COLORS[dom]?.bar || "#9ca3af"
+  const borderColor = COLORS[dom]?.bar || "#5a7a94"
   const topPhrase = (summary.top_key_phrases || [])[0]?.phrase
 
-  // Show at most 120 chars of the AI narrative
   const narrative = summary.ai_narrative
     ? (summary.ai_narrative.length > 120
         ? summary.ai_narrative.slice(0, 117) + "…"
@@ -447,57 +93,38 @@ function EntityCard({ entity, hasData, summary }) {
     : null
 
   return (
-    <div style={{
-      background: "#fff", border: `2px solid ${borderColor}`, borderRadius: 12,
-      padding: 18, display: "flex", flexDirection: "column", gap: 10
-    }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span style={{
-            width: 10, height: 10, borderRadius: "50%",
-            background: ENTITY_COLORS[entity] || "#9ca3af", flexShrink: 0
-          }} />
-          <h3 style={{ margin: 0, fontSize: 15 }}>{entity}</h3>
+    <div className="bg-ce-card rounded-xl p-4 flex flex-col gap-2.5 hover:shadow-card-hover transition-all" style={{ border: `2px solid ${borderColor}` }}>
+      <div className="flex justify-between items-center">
+        <div className="flex items-center gap-2">
+          <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: ENTITY_COLORS[entity] || "#5a7a94" }} />
+          <h3 className="text-white text-[15px] font-semibold m-0">{entity}</h3>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <div className="flex items-center gap-1.5">
           <SentimentBadge sentiment={dom} />
-          <div style={{ textAlign: "right" }}>
-            <div style={{ fontSize: 12, color: "#374151", fontWeight: 600 }}>{summary.all_time_total ?? summary.total_mentions} mentions</div>
-            <div style={{ fontSize: 11, color: "#9ca3af" }}>{summary.total_mentions} this week</div>
+          <div className="text-right">
+            <div className="text-xs text-white font-semibold">{summary.all_time_total ?? summary.total_mentions} mentions</div>
+            <div className="text-[11px] text-ce-subtle">{summary.total_mentions} this week</div>
           </div>
         </div>
       </div>
 
       <SentimentBar summary={summary} />
 
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-        <span style={{ fontSize: 12, color: COLORS.positive.text, fontWeight: 600 }}>
-          {summary.positive_pct}% pos
-        </span>
-        <span style={{ fontSize: 12, color: COLORS.negative.text, fontWeight: 600 }}>
-          {summary.negative_pct}% neg
-        </span>
-        <span style={{ fontSize: 12, color: COLORS.neutral.text }}>
-          {summary.neutral_pct}% neutral
-        </span>
-        <span style={{ fontSize: 12, color: COLORS.mixed.text }}>
-          {summary.mixed_pct}% mixed
-        </span>
+      <div className="flex gap-3 flex-wrap">
+        <span className="text-xs font-semibold text-emerald-400">{summary.positive_pct}% pos</span>
+        <span className="text-xs font-semibold text-red-400">{summary.negative_pct}% neg</span>
+        <span className="text-xs text-slate-400">{summary.neutral_pct}% neutral</span>
+        <span className="text-xs text-purple-400">{summary.mixed_pct}% mixed</span>
       </div>
 
       {narrative && (
-        <p style={{
-          fontSize: 12, color: "#4b5563", margin: 0, lineHeight: 1.5,
-          borderLeft: `3px solid ${borderColor}`, paddingLeft: 8
-        }}>
+        <p className="text-xs text-ce-muted m-0 leading-relaxed pl-2" style={{ borderLeft: `3px solid ${borderColor}` }}>
           {narrative}
         </p>
       )}
 
       {!narrative && topPhrase && (
-        <p style={{ fontSize: 12, color: "#374151", margin: 0, fontStyle: "italic" }}>
-          "{topPhrase}"
-        </p>
+        <p className="text-xs text-ce-muted m-0 italic">"{topPhrase}"</p>
       )}
     </div>
   )
@@ -524,39 +151,32 @@ function OverviewView({ platform, setOverviewPlatform }) {
 
   useEffect(() => { load() }, [load])
 
+  const selectClass = "rounded-lg border border-ce-border bg-ce-elevated px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-ce-teal focus:border-ce-teal"
+
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16, flexWrap: "wrap" }}>
-        <span style={{ fontSize: 13, color: "#374151", fontWeight: 600 }}>Filter by platform:</span>
-        <select
-          value={platform}
-          onChange={e => setOverviewPlatform(e.target.value)}
-          style={{ padding: "6px 12px", borderRadius: 6, border: "1px solid #d1d5db", fontSize: 13 }}
-        >
+      <div className="flex items-center gap-3 mb-4 flex-wrap">
+        <span className="text-[13px] text-ce-muted font-semibold">Filter by platform:</span>
+        <select value={platform} onChange={e => setOverviewPlatform(e.target.value)} className={selectClass}>
           <option value="">All platforms</option>
           {platforms.map(p => <option key={p} value={p}>{p}</option>)}
         </select>
         {platform && (
-          <button
-            onClick={() => setOverviewPlatform("")}
-            style={{ padding: "5px 10px", borderRadius: 6, border: "1px solid #d1d5db", background: "#fff", cursor: "pointer", fontSize: 12 }}
-          >
+          <button onClick={() => setOverviewPlatform("")}
+                  className="px-2.5 py-1 rounded-lg border border-ce-border text-ce-muted hover:text-white text-xs">
             Clear
           </button>
         )}
         {platform && (
-          <span style={{ fontSize: 12, color: "#6b7280", background: "#f3f4f6", padding: "4px 10px", borderRadius: 8 }}>
-            Showing live stats for: <strong>{platform}</strong>
+          <span className="text-xs text-ce-muted bg-ce-elevated px-2.5 py-1 rounded-lg">
+            Showing live stats for: <strong className="text-white">{platform}</strong>
           </span>
         )}
       </div>
 
-      {!overview && <p style={{ color: "#9ca3af" }}>Loading...</p>}
+      {!overview && <p className="text-ce-subtle">Loading...</p>}
       {overview && (
-        <div style={{
-          display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-          gap: 16
-        }}>
+        <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))" }}>
           {overview.entities.map(e => (
             <EntityCard key={e.entity} entity={e.entity} hasData={e.has_data} summary={e.summary} />
           ))}
@@ -567,34 +187,34 @@ function OverviewView({ platform, setOverviewPlatform }) {
 }
 
 function CompareView({ compare }) {
-  if (!compare) return <p>Loading...</p>
+  if (!compare) return <p className="text-ce-subtle">Loading...</p>
   const data = compare.comparison
 
   return (
     <div>
-      <h3>Total Mentions (Share of Voice)</h3>
+      <h3 className="text-white font-semibold text-base mb-3">Total Mentions (Share of Voice)</h3>
       <ResponsiveContainer width="100%" height={300}>
         <BarChart data={data} layout="vertical" margin={{ left: 20 }}>
-          <CartesianGrid strokeDasharray="3 3" />
-          <XAxis type="number" />
-          <YAxis type="category" dataKey="entity" width={130} />
-          <Tooltip />
+          <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
+          <XAxis type="number" tick={{ fill: CHART_TICK, fontSize: 12 }} stroke={CHART_GRID} />
+          <YAxis type="category" dataKey="entity" width={130} tick={{ fill: CHART_TICK, fontSize: 12 }} stroke={CHART_GRID} />
+          <Tooltip contentStyle={TOOLTIP_STYLE} />
           <Bar dataKey="total_mentions" radius={[0, 4, 4, 0]}>
             {data.map((d, i) => (
-              <Cell key={i} fill={ENTITY_COLORS[d.entity] || "#888"} />
+              <Cell key={i} fill={ENTITY_COLORS[d.entity] || "#5a7a94"} />
             ))}
           </Bar>
         </BarChart>
       </ResponsiveContainer>
 
-      <h3 style={{ marginTop: 32 }}>Sentiment Breakdown by Company</h3>
+      <h3 className="text-white font-semibold text-base mt-8 mb-3">Sentiment Breakdown by Company</h3>
       <ResponsiveContainer width="100%" height={320}>
         <BarChart data={data}>
-          <CartesianGrid strokeDasharray="3 3" />
-          <XAxis dataKey="entity" tick={{ fontSize: 11 }} />
-          <YAxis />
-          <Tooltip />
-          <Legend />
+          <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
+          <XAxis dataKey="entity" tick={{ fill: CHART_TICK, fontSize: 11 }} stroke={CHART_GRID} />
+          <YAxis tick={{ fill: CHART_TICK, fontSize: 12 }} stroke={CHART_GRID} />
+          <Tooltip contentStyle={TOOLTIP_STYLE} />
+          <Legend wrapperStyle={{ color: CHART_TICK, fontSize: 12 }} />
           <Bar dataKey="positive_pct" name="Positive %" stackId="a" fill={COLORS.positive.bar} />
           <Bar dataKey="negative_pct" name="Negative %" stackId="a" fill={COLORS.negative.bar} />
           <Bar dataKey="neutral_pct"  name="Neutral %"  stackId="a" fill={COLORS.neutral.bar}  />
@@ -616,7 +236,7 @@ function DateRangeBanner() {
   }, [])
   if (!range || (!range.earliest_collected_at && !range.latest_collected_at)) return null
   return (
-    <p style={{ fontSize: 12, color: "#9ca3af", marginBottom: 16 }}>
+    <p className="text-xs text-ce-subtle mb-4">
       Data sourced from {formatDate(range.earliest_collected_at)} to {formatDate(range.latest_collected_at)}
     </p>
   )
@@ -624,27 +244,21 @@ function DateRangeBanner() {
 
 function MentionCard({ m }) {
   return (
-    <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10, padding: 14 }}>
-      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6, flexWrap: "wrap" }}>
-        <span style={{
-          background: "#eef2ff", color: ENTITY_COLORS[m.entity] || "#374151",
-          padding: "2px 10px", borderRadius: 12, fontSize: 12, fontWeight: 600
-        }}>
+    <div className="bg-ce-card border border-ce-border rounded-xl p-3.5 hover:shadow-card-hover transition-all">
+      <div className="flex gap-2 items-center mb-1.5 flex-wrap">
+        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold" style={{ background: "rgba(0,197,176,0.12)", color: ENTITY_COLORS[m.entity] || "#a0b4c8" }}>
           {m.entity}
         </span>
         <SentimentBadge sentiment={m.sentiment} />
         {m.is_first_party && (
-          <span title="Published by the company itself" style={{
-            background: "#fef3c7", color: "#92400e",
-            padding: "2px 10px", borderRadius: 12, fontSize: 11, fontWeight: 700
-          }}>
+          <span title="Published by the company itself" className="bg-amber-500/20 text-amber-400 border border-amber-500/30 px-2.5 py-0.5 rounded-full text-[11px] font-bold">
             First-party
           </span>
         )}
-        <span style={{ fontSize: 12, color: "#6b7280" }}>{m.intensity}</span>
-        <span style={{ fontSize: 12, color: "#9ca3af" }}>· {m.source}</span>
-        {m.publication_name && <span style={{ fontSize: 12, color: "#9ca3af" }}>· {m.publication_name}</span>}
-        <span style={{ fontSize: 12, color: m.published_at ? "#9ca3af" : "#d97706" }}>
+        <span className="text-xs text-ce-muted">{m.intensity}</span>
+        <span className="text-xs text-ce-subtle">· {m.source}</span>
+        {m.publication_name && <span className="text-xs text-ce-subtle">· {m.publication_name}</span>}
+        <span className={`text-xs ${m.published_at ? "text-ce-subtle" : "text-amber-400"}`}>
           · {m.published_at
             ? formatDate(m.published_at)
             : m.collected_at
@@ -653,16 +267,13 @@ function MentionCard({ m }) {
         </span>
       </div>
       {m.key_phrase && (
-        <p style={{ fontSize: 13, fontStyle: "italic", color: "#374151", margin: "4px 0" }}>
-          "{m.key_phrase}"
-        </p>
+        <p className="text-[13px] italic text-ce-muted my-1">"{m.key_phrase}"</p>
       )}
-      <p style={{ fontSize: 13, color: "#6b7280", margin: "4px 0" }}>
+      <p className="text-[13px] text-ce-muted my-1">
         {(m.raw_text || "").slice(0, 220)}{(m.raw_text || "").length > 220 ? "..." : ""}
       </p>
       {m.source_url && (
-        <a href={m.source_url} target="_blank" rel="noopener noreferrer"
-           style={{ fontSize: 12, color: "#2563eb" }}>
+        <a href={m.source_url} target="_blank" rel="noopener noreferrer" className="text-xs text-ce-teal hover:underline">
           {m.source_url}
         </a>
       )}
@@ -716,119 +327,103 @@ function MentionsView() {
   }
   const groupKeys = Object.keys(grouped).sort((a, b) => grouped[b].length - grouped[a].length)
 
+  const pillClass = (active) => `px-3 py-1.5 rounded-lg text-xs cursor-pointer border ${
+    active ? "bg-ce-teal/20 text-ce-teal border-ce-teal/50 font-bold" : "bg-ce-elevated text-ce-muted border-ce-border font-normal"
+  }`
+  const inputClass = "rounded-lg border border-ce-border bg-ce-elevated px-2.5 py-2 text-sm text-white placeholder-ce-subtle focus:outline-none focus:ring-1 focus:ring-ce-teal focus:border-ce-teal"
+
   return (
     <div>
       <DateRangeBanner />
 
       {/* Date filters */}
-      <div style={{
-        background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10,
-        padding: 14, marginBottom: 16, display: "flex", flexDirection: "column", gap: 10
-      }}>
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <span style={{ fontSize: 12, color: "#6b7280" }}>Filter by:</span>
+      <div className="bg-ce-card border border-ce-border rounded-xl p-3.5 mb-4 flex flex-col gap-2.5">
+        <div className="flex gap-2 items-center flex-wrap">
+          <span className="text-xs text-ce-subtle">Filter by:</span>
           {[["published_at", "Published date"], ["collected_at", "Collection date"]].map(([val, label]) => (
-            <button key={val} onClick={() => setDateField(val)} style={{
-              padding: "5px 12px", borderRadius: 6, border: "1px solid #d1d5db", fontSize: 12, cursor: "pointer",
-              background: dateField === val ? "#eff6ff" : "#fff",
-              color: dateField === val ? "#1d4ed8" : "#374151",
-              fontWeight: dateField === val ? 700 : 400,
-            }}>{label}</button>
+            <button key={val} onClick={() => setDateField(val)} className={pillClass(dateField === val)}>
+              {label}
+            </button>
           ))}
         </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <span style={{ fontSize: 12, color: "#6b7280", alignSelf: "center" }}>Quick:</span>
+        <div className="flex gap-2 flex-wrap">
+          <span className="text-xs text-ce-subtle self-center">Quick:</span>
           {[
             ["Today",     isoToday(),      isoToday()     ],
             ["Yesterday", isoNDaysAgo(1),  isoNDaysAgo(1) ],
             ["Last 7d",   isoNDaysAgo(7),  isoToday()     ],
             ["Last 30d",  isoNDaysAgo(30), isoToday()     ],
           ].map(([label, from, to]) => (
-            <button key={label} onClick={() => { setDateFrom(from); setDateTo(to) }} style={{
-              padding: "5px 12px", borderRadius: 6, border: "1px solid #d1d5db", fontSize: 12, cursor: "pointer",
-              background: (dateFrom === from && dateTo === to) ? "#eff6ff" : "#fff",
-              color: (dateFrom === from && dateTo === to) ? "#1d4ed8" : "#374151",
-              fontWeight: (dateFrom === from && dateTo === to) ? 700 : 400,
-            }}>{label}</button>
+            <button key={label} onClick={() => { setDateFrom(from); setDateTo(to) }}
+                    className={pillClass(dateFrom === from && dateTo === to)}>
+              {label}
+            </button>
           ))}
         </div>
-        <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-          <label style={{ fontSize: 13, color: "#374151", display: "flex", alignItems: "center", gap: 6 }}>
-            From: <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)}
-                         style={{ padding: "5px 8px", borderRadius: 6, border: "1px solid #d1d5db", fontSize: 13 }} />
+        <div className="flex gap-3 items-center flex-wrap">
+          <label className="text-[13px] text-ce-muted flex items-center gap-1.5">
+            From: <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className={inputClass} />
           </label>
-          <label style={{ fontSize: 13, color: "#374151", display: "flex", alignItems: "center", gap: 6 }}>
-            To: <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)}
-                       style={{ padding: "5px 8px", borderRadius: 6, border: "1px solid #d1d5db", fontSize: 13 }} />
+          <label className="text-[13px] text-ce-muted flex items-center gap-1.5">
+            To: <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className={inputClass} />
           </label>
         </div>
       </div>
 
       {/* Existing filters */}
-      <div style={{ display: "flex", gap: 12, marginBottom: 16, alignItems: "center", flexWrap: "wrap" }}>
-        <select value={entity} onChange={e => setEntity(e.target.value)}
-                style={{ padding: 8, borderRadius: 6, border: "1px solid #d1d5db" }}>
+      <div className="flex gap-3 mb-4 items-center flex-wrap">
+        <select value={entity} onChange={e => setEntity(e.target.value)} className={inputClass}>
           <option value="">All entities</option>
           {ENTITY_NAMES.map(n => <option key={n} value={n}>{n}</option>)}
         </select>
-        <select value={platform} onChange={e => setPlatform(e.target.value)}
-                style={{ padding: 8, borderRadius: 6, border: "1px solid #d1d5db" }}>
+        <select value={platform} onChange={e => setPlatform(e.target.value)} className={inputClass}>
           <option value="">All platforms</option>
           {platforms.map(p => <option key={p} value={p}>{p}</option>)}
         </select>
         {SENTIMENTS.map(s => (
           <button key={s} onClick={() => setSentiment(sentiment === s ? null : s)}
-                  style={{
-                    padding: "6px 12px", borderRadius: 6, cursor: "pointer",
-                    border: sentiment === s ? `2px solid ${COLORS[s].text}` : "1px solid #d1d5db",
-                    background: sentiment === s ? COLORS[s].bg : "#fff",
-                    color: sentiment === s ? COLORS[s].text : "#374151",
-                    textTransform: "capitalize", fontWeight: sentiment === s ? 700 : 400
-                  }}>
+                  className={`px-3 py-1.5 rounded-lg cursor-pointer capitalize text-sm border ${
+                    sentiment === s
+                      ? `${COLORS[s].bg} ${COLORS[s].text} ${COLORS[s].border} font-bold`
+                      : "border-ce-border text-ce-muted font-normal"
+                  }`}>
             {s}
           </button>
         ))}
         <input type="text" value={hideDomain} onChange={e => setHideDomain(e.target.value)}
                placeholder="Hide domain (e.g. compoundexpress.com)"
-               style={{ padding: 8, borderRadius: 6, border: "1px solid #d1d5db", fontSize: 13, minWidth: 220 }} />
+               className={`${inputClass} min-w-[220px]`} />
         {hideDomain && (
           <button onClick={() => setHideDomain("")}
-                  style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid #d1d5db", background: "#fff", cursor: "pointer", fontSize: 12 }}>
+                  className="px-2.5 py-1.5 rounded-lg border border-ce-border text-ce-muted hover:text-white text-xs">
             Clear
           </button>
         )}
-        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "#374151", cursor: "pointer" }}>
-          <input type="checkbox" checked={hideFirstParty}
-                 onChange={e => setHideFirstParty(e.target.checked)} />
+        <label className="flex items-center gap-1.5 text-[13px] text-ce-muted cursor-pointer">
+          <input type="checkbox" checked={hideFirstParty} onChange={e => setHideFirstParty(e.target.checked)} />
           Hide first-party
         </label>
       </div>
 
-      {mentions === null && <p>Loading...</p>}
-      {mentions !== null && mentions.length === 0 && <p style={{ color: "#9ca3af" }}>No mentions found.</p>}
+      {mentions === null && <p className="text-ce-subtle">Loading...</p>}
+      {mentions !== null && mentions.length === 0 && <p className="text-ce-subtle">No mentions found.</p>}
       {mentions !== null && mentions.length > 0 && (
-        <p style={{ margin: "0 0 12px", fontSize: 13, color: "#6b7280" }}>
-          Showing <strong>{mentions.length}</strong> mention{mentions.length !== 1 ? "s" : ""}
+        <p className="mb-3 text-[13px] text-ce-muted">
+          Showing <strong className="text-white">{mentions.length}</strong> mention{mentions.length !== 1 ? "s" : ""}
           {" · "}{dateField === "published_at" ? "published" : "collected"} {dateFrom} → {dateTo}
         </p>
       )}
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+      <div className="flex flex-col gap-5">
         {groupKeys.map(key => (
           <div key={key}>
-            <h4 style={{
-              display: "flex", alignItems: "center", gap: 8, margin: "0 0 8px",
-              fontSize: 13, fontWeight: 700, color: "#374151"
-            }}>
+            <h4 className="flex items-center gap-2 mb-2 text-[13px] font-bold text-ce-muted">
               {key}
-              <span style={{
-                fontSize: 11, fontWeight: 600, color: "#6b7280",
-                background: "#f3f4f6", padding: "1px 8px", borderRadius: 10
-              }}>
+              <span className="text-[11px] font-semibold text-ce-subtle bg-ce-elevated px-2 py-0.5 rounded-full">
                 {grouped[key].length}
               </span>
             </h4>
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div className="flex flex-col gap-2.5">
               {grouped[key].map(m => <MentionCard key={m.id} m={m} />)}
             </div>
           </div>
@@ -852,21 +447,21 @@ function TrendsView() {
   return (
     <div>
       <select value={entity} onChange={e => setEntity(e.target.value)}
-              style={{ padding: 8, borderRadius: 6, border: "1px solid #d1d5db", marginBottom: 16 }}>
+              className="rounded-lg border border-ce-border bg-ce-elevated px-3 py-2 text-sm text-white mb-4 focus:outline-none focus:ring-1 focus:ring-ce-teal focus:border-ce-teal">
         {ENTITY_NAMES.map(n => <option key={n} value={n}>{n}</option>)}
       </select>
 
-      {!trend && <p>Loading...</p>}
-      {trend && trend.weeks.length === 0 && <p style={{ color: "#9ca3af" }}>No trend data yet.</p>}
+      {!trend && <p className="text-ce-subtle">Loading...</p>}
+      {trend && trend.weeks.length === 0 && <p className="text-ce-subtle">No trend data yet.</p>}
 
       {trend && trend.weeks.length > 0 && (
         <ResponsiveContainer width="100%" height={350}>
           <LineChart data={trend.weeks}>
-            <CartesianGrid strokeDasharray="3 3" />
-            <XAxis dataKey="week_start" />
-            <YAxis />
-            <Tooltip />
-            <Legend />
+            <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
+            <XAxis dataKey="week_start" tick={{ fill: CHART_TICK, fontSize: 12 }} stroke={CHART_GRID} />
+            <YAxis tick={{ fill: CHART_TICK, fontSize: 12 }} stroke={CHART_GRID} />
+            <Tooltip contentStyle={TOOLTIP_STYLE} />
+            <Legend wrapperStyle={{ color: CHART_TICK, fontSize: 12 }} />
             <Line type="monotone" dataKey="positive_pct" name="Positive %" stroke={COLORS.positive.bar} strokeWidth={2} />
             <Line type="monotone" dataKey="negative_pct" name="Negative %" stroke={COLORS.negative.bar} strokeWidth={2} />
           </LineChart>
@@ -919,12 +514,12 @@ function WhatsNewView() {
   }
 
   if (loading) return (
-    <div style={{ padding: "40px 0", textAlign: "center", color: "#9ca3af" }}>
-      <p style={{ margin: 0 }}>Generating AI articles…</p>
-      <p style={{ margin: "4px 0 0", fontSize: 12 }}>This may take 10-15 seconds on first load</p>
+    <div className="py-10 text-center text-ce-subtle">
+      <p className="m-0">Generating AI articles…</p>
+      <p className="mt-1 text-xs">This may take 10-15 seconds on first load</p>
     </div>
   )
-  if (error) return <p style={{ color: "#dc2626" }}>Error: {error}</p>
+  if (error) return <p className="text-red-400">Error: {error}</p>
 
   const filteredDigests = selectedEntity
     ? (digests || []).filter(d => d.entity === selectedEntity)
@@ -935,96 +530,69 @@ function WhatsNewView() {
   return (
     <div>
       {/* Header */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
+      <div className="flex items-center justify-between mb-5 flex-wrap gap-3">
         <div>
-          <h2 style={{ margin: 0, fontSize: 18 }}>What's New</h2>
-          <p style={{ margin: "4px 0 0", fontSize: 13, color: "#6b7280" }}>
+          <h2 className="text-white text-lg font-semibold m-0">What&apos;s New</h2>
+          <p className="mt-1 text-[13px] text-ce-muted">
             AI-written intelligence briefs from {totalSources} sources · company blogs, LinkedIn posts, news articles
           </p>
         </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <div className="flex gap-2 flex-wrap items-center">
           <button
             onClick={() => setSelectedEntity(null)}
-            style={{
-              padding: "6px 14px", borderRadius: 6, cursor: "pointer", fontSize: 13,
-              border: selectedEntity === null ? "2px solid #2563eb" : "1px solid #d1d5db",
-              background: selectedEntity === null ? "#eff6ff" : "#fff",
-              color: selectedEntity === null ? "#2563eb" : "#374151",
-              fontWeight: selectedEntity === null ? 700 : 400,
-            }}
+            className={`px-3.5 py-1.5 rounded-lg text-[13px] border ${
+              selectedEntity === null ? "border-ce-teal bg-ce-teal/10 text-ce-teal font-bold" : "border-ce-border text-ce-muted font-normal"
+            }`}
           >All</button>
           {ENTITY_NAMES.map(n => (
             <button key={n} onClick={() => setSelectedEntity(selectedEntity === n ? null : n)}
+              className="px-3.5 py-1.5 rounded-lg text-[13px] border"
               style={{
-                padding: "6px 14px", borderRadius: 6, cursor: "pointer", fontSize: 13,
-                border: selectedEntity === n ? `2px solid ${ENTITY_COLORS[n]}` : "1px solid #d1d5db",
-                background: selectedEntity === n ? "#f0f9ff" : "#fff",
-                color: selectedEntity === n ? ENTITY_COLORS[n] : "#374151",
+                borderColor: selectedEntity === n ? ENTITY_COLORS[n] : "#1e3a52",
+                background: selectedEntity === n ? "rgba(0,197,176,0.08)" : "transparent",
+                color: selectedEntity === n ? ENTITY_COLORS[n] : "#a0b4c8",
                 fontWeight: selectedEntity === n ? 700 : 400,
               }}
             >{n}</button>
           ))}
-          <div style={{ width: 1, height: 28, background: "#e5e7eb", margin: "0 4px" }} />
+          <div className="w-px h-7 bg-ce-border mx-1" />
           <input
             type="email"
             placeholder="Recipient email"
             value={emailTo}
             onChange={e => setEmailTo(e.target.value)}
             onKeyDown={e => e.key === "Enter" && sendEmail()}
-            style={{
-              padding: "6px 10px", borderRadius: 6, border: "1px solid #d1d5db",
-              fontSize: 13, width: 200, outline: "none",
-            }}
+            className="px-2.5 py-1.5 rounded-lg border border-ce-border bg-ce-elevated text-white placeholder-ce-subtle text-[13px] w-[200px] outline-none focus:ring-1 focus:ring-ce-teal focus:border-ce-teal"
           />
-          <button
+          <Button
             onClick={sendEmail}
             disabled={emailStatus === "sending" || !emailTo.trim()}
-            style={{
-              padding: "6px 16px", borderRadius: 6,
-              cursor: (emailStatus === "sending" || !emailTo.trim()) ? "not-allowed" : "pointer",
-              fontSize: 13, border: "1px solid #d1d5db",
-              background: emailStatus === "sent" ? "#dcfce7" : emailStatus === "error" ? "#fee2e2" : "#fff",
-              color: emailStatus === "sent" ? "#16a34a" : emailStatus === "error" ? "#dc2626" : "#374151",
-              fontWeight: 500, opacity: (emailStatus === "sending" || !emailTo.trim()) ? 0.5 : 1,
-            }}
+            loading={emailStatus === "sending"}
+            variant={emailStatus === "sent" ? "primary" : emailStatus === "error" ? "danger" : "secondary"}
+            size="sm"
           >
             {emailStatus === "sending" ? "Sending…" : emailStatus === "sent" ? "Sent!" : emailStatus === "error" ? "Failed" : "Send"}
-          </button>
+          </Button>
         </div>
       </div>
 
       {/* Entity article cards */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+      <div className="flex flex-col gap-6">
         {filteredDigests.map(d => (
-          <div key={d.entity} style={{
-            background: "#fff",
-            border: `2px solid ${ENTITY_COLORS[d.entity] || "#e5e7eb"}`,
-            borderRadius: 14,
-            padding: 24,
-          }}>
+          <div key={d.entity} className="bg-ce-card rounded-2xl p-6" style={{ border: `2px solid ${ENTITY_COLORS[d.entity] || "#1e3a52"}` }}>
             {/* Card header */}
-            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, marginBottom: 16, flexWrap: "wrap" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <span style={{
-                  width: 12, height: 12, borderRadius: "50%",
-                  background: ENTITY_COLORS[d.entity] || "#9ca3af", flexShrink: 0,
-                }} />
-                <h3 style={{ margin: 0, fontSize: 17, color: "#111827" }}>{d.entity}</h3>
+            <div className="flex items-start justify-between gap-3 mb-4 flex-wrap">
+              <div className="flex items-center gap-2.5">
+                <span className="w-3 h-3 rounded-full flex-shrink-0" style={{ background: ENTITY_COLORS[d.entity] || "#5a7a94" }} />
+                <h3 className="text-white text-[17px] font-semibold m-0">{d.entity}</h3>
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div className="flex items-center gap-2">
                 {d.latest_date && (
-                  <span style={{
-                    fontSize: 12, color: "#6b7280",
-                    background: "#f9fafb", border: "1px solid #e5e7eb",
-                    padding: "3px 10px", borderRadius: 8,
-                  }}>
+                  <span className="text-xs text-ce-muted bg-ce-elevated border border-ce-border px-2.5 py-1 rounded-lg">
                     Latest: {formatDate(d.latest_date)}
                   </span>
                 )}
-                <span style={{
-                  fontSize: 11, color: "#9ca3af",
-                  background: "#f3f4f6", padding: "3px 8px", borderRadius: 8,
-                }}>
+                <span className="text-[11px] text-ce-subtle bg-ce-elevated px-2 py-1 rounded-lg">
                   {d.sources_count} source{d.sources_count !== 1 ? "s" : ""}
                 </span>
               </div>
@@ -1032,16 +600,13 @@ function WhatsNewView() {
 
             {/* AI article */}
             {!d.article ? (
-              <p style={{ color: "#9ca3af", fontSize: 13, margin: "0 0 16px" }}>
+              <p className="text-ce-subtle text-[13px] mb-4">
                 No recent news collected yet. Run collection to populate.
               </p>
             ) : (
-              <div style={{ marginBottom: 20 }}>
+              <div className="mb-5">
                 {d.article.split("\n\n").filter(p => p.trim()).map((para, i) => (
-                  <p key={i}
-                     style={{ margin: "0 0 12px", fontSize: 14, color: "#1f2937", lineHeight: 1.7 }}
-                     dangerouslySetInnerHTML={{ __html: para.trim() }}
-                  />
+                  <p key={i} className="mb-3 text-sm text-ce-muted leading-relaxed" dangerouslySetInnerHTML={{ __html: para.trim() }} />
                 ))}
               </div>
             )}
@@ -1099,59 +664,49 @@ export default function Dashboard() {
     { key: "compare",   label: "Compare" },
     { key: "mentions",  label: "Mentions Feed" },
     { key: "trends",    label: "Trends" },
-    { key: "watch",     label: "Competitor Watch" },
   ]
 
   return (
-    <div style={{ maxWidth: 1200, margin: "0 auto", padding: 24 }}>
-      <header style={{ marginBottom: 24 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
+    <div className="max-w-[1200px] mx-auto p-6 animate-fade-in">
+      <header className="mb-6">
+        <div className="flex justify-between items-start flex-wrap gap-3">
           <div>
-            <h1 style={{ margin: 0 }}>MFD Competitive Intelligence — Sentiment Analysis</h1>
-            <p style={{ color: "#6b7280", margin: "6px 0 0", fontSize: 14 }}>
+            <h1 className="text-2xl font-bold text-white m-0">Competitive Intelligence</h1>
+            <p className="text-ce-muted mt-1.5 text-sm">
               Monitoring Compoundexpress · Investwell · RedVision
             </p>
-            <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
-              <a href="/daily-mentions" style={{ fontSize: 12, color: "#2563eb" }}>Daily Mentions + Email →</a>
+            <div className="flex gap-3 mt-2">
+              <a href="/daily-mentions" className="text-xs text-ce-teal hover:underline">Daily Mentions + Email →</a>
             </div>
           </div>
-          <div style={{ textAlign: "right" }}>
-            <button onClick={collectNow} disabled={collecting}
-                    style={{
-                      padding: "10px 18px", borderRadius: 8, border: "none",
-                      background: collecting ? "#9ca3af" : "#2563eb", color: "#fff",
-                      fontWeight: 600, cursor: collecting ? "default" : "pointer"
-                    }}>
+          <div className="text-right">
+            <Button onClick={collectNow} disabled={collecting} loading={collecting} variant="primary" icon={RefreshCw}>
               {collecting ? "Collecting..." : "Collect Now"}
-            </button>
-            <p style={{ fontSize: 12, color: "#9ca3af", marginTop: 6 }}>
+            </Button>
+            <p className="text-xs text-ce-subtle mt-1.5">
               Last run: {status?.last_run?.started_at ? new Date(status.last_run.started_at).toLocaleString() : "never"}
             </p>
           </div>
         </div>
 
-        <div style={{ display: "flex", gap: 8, marginTop: 20, borderBottom: "1px solid #e5e7eb" }}>
+        <div className="flex gap-1 mt-5 bg-ce-card border border-ce-border rounded-xl p-1 w-fit flex-wrap">
           {tabs.map(t => (
             <button key={t.key} onClick={() => setView(t.key)}
-                    style={{
-                      padding: "10px 16px", border: "none", background: "none",
-                      cursor: "pointer", fontWeight: view === t.key ? 700 : 400,
-                      color: view === t.key ? "#2563eb" : "#6b7280",
-                      borderBottom: view === t.key ? "2px solid #2563eb" : "2px solid transparent"
-                    }}>
+                    className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                      view === t.key ? "bg-ce-teal/20 text-ce-teal border border-ce-teal/30" : "text-ce-muted hover:text-white border border-transparent"
+                    }`}>
               {t.label}
             </button>
           ))}
         </div>
       </header>
 
-      <main>
+      <main className="animate-fade-in">
         {view === "overview"  && <OverviewView platform={overviewPlatform} setOverviewPlatform={setOverviewPlatform} />}
         {view === "whatsnew"  && <WhatsNewView />}
         {view === "compare"   && <CompareView compare={compare} />}
         {view === "mentions"  && <MentionsView />}
         {view === "trends"    && <TrendsView />}
-        {view === "watch"     && <CompetitorWatchView />}
       </main>
     </div>
   )

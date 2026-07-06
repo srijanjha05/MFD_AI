@@ -9,17 +9,19 @@ import {
   getConversionStats,
   getRecentConversions,
 } from "@/lib/api";
+import Card from "@/components/ui/Card";
+import { CardSkeleton } from "@/components/ui/Skeleton";
 
 const DOT_STYLES = {
-  green: "bg-green-500",
-  amber: "bg-amber-500",
-  red: "bg-red-500",
+  green: "bg-emerald-400",
+  amber: "bg-amber-400",
+  red: "bg-red-400",
 };
 
 const RESPONSE_BADGE = (pct) => {
-  if (pct >= 80) return { label: "On track", className: "bg-green-100 text-green-800" };
-  if (pct >= 60) return { label: "Needs attention", className: "bg-amber-100 text-amber-800" };
-  return { label: "Low responsiveness", className: "bg-red-100 text-red-800" };
+  if (pct >= 80) return { label: "On track", className: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30" };
+  if (pct >= 60) return { label: "Needs attention", className: "bg-amber-500/20 text-amber-400 border border-amber-500/30" };
+  return { label: "Low responsiveness", className: "bg-red-500/20 text-red-400 border border-red-500/30" };
 };
 
 const PLATFORM_LABELS = {
@@ -71,11 +73,24 @@ export default function TeamPage() {
   }, []);
 
   if (error) {
-    return <p className="text-sm text-red-600">{error}</p>;
+    return (
+      <div className="p-6">
+        <p className="text-sm text-red-400">{error}</p>
+      </div>
+    );
   }
 
   if (!rmStats || !accounts || !conversionStats || !recentConversions) {
-    return <p className="text-sm text-gray-500">Loading team dashboard...</p>;
+    return (
+      <div className="p-6 space-y-4">
+        <div className="h-7 w-64 bg-ce-elevated rounded-lg animate-pulse" />
+        <div className="grid grid-cols-3 gap-4">
+          <CardSkeleton />
+          <CardSkeleton />
+          <CardSkeleton />
+        </div>
+      </div>
+    );
   }
 
   const teams = [...new Set(rmStats.map((r) => r.team).filter(Boolean))];
@@ -93,41 +108,39 @@ export default function TeamPage() {
   const topDevelopments = digest?.content?.top_developments?.slice(0, 5) || [];
 
   return (
-    <div className="space-y-8">
+    <div className="p-6 space-y-8 animate-fade-in">
       <div>
-        <h1 className="text-2xl font-semibold text-gray-900">Team Health Overview</h1>
-        <p className="text-sm text-gray-500">
+        <h1 className="text-2xl font-bold text-white">Team Health Overview</h1>
+        <p className="text-ce-muted text-sm mt-1">
           {teamLabel} — {rmStats.length} RMs — {accounts.length} total MFD accounts — Week of {weekOfLabel()}
         </p>
       </div>
 
       <div>
-        <h2 className="text-lg font-semibold text-gray-900 mb-3">RM Performance</h2>
+        <h2 className="text-lg font-semibold text-white mb-3">RM Performance</h2>
         {sortedRmStats.length === 0 ? (
-          <p className="text-sm text-gray-500">No RM responsiveness data yet.</p>
+          <p className="text-sm text-ce-subtle">No RM responsiveness data yet.</p>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {sortedRmStats.map((rm) => {
               const badge = RESPONSE_BADGE(rm.response_rate_pct ?? 0);
               const book = accountsByRm[rm.rm_id] || [];
               return (
-                <div key={rm.rm_id} className="rounded-lg border border-gray-200 bg-white p-4 space-y-3">
+                <Card key={rm.rm_id} className="p-4 space-y-3">
                   <div>
-                    <p className="font-semibold text-gray-900">{rm.rm_name || rm.rm_id}</p>
-                    <p className="text-xs text-gray-500">{rm.territory || "No territory set"}</p>
+                    <p className="font-semibold text-white">{rm.rm_name || rm.rm_id}</p>
+                    <p className="text-xs text-ce-subtle">{rm.territory || "No territory set"}</p>
                   </div>
 
                   <div className="flex flex-wrap gap-1">
                     {book.length === 0 ? (
-                      <span className="text-xs text-gray-400">No MFD accounts</span>
+                      <span className="text-xs text-ce-subtle">No MFD accounts</span>
                     ) : (
                       book.map((acc) => (
                         <span
                           key={acc.id}
                           title={`${acc.mfd_name} — ${acc.engagement_score}`}
-                          className={`inline-block w-2.5 h-2.5 rounded-full ${
-                            DOT_STYLES[acc.health_status] || "bg-gray-300"
-                          }`}
+                          className={`inline-block w-2.5 h-2.5 rounded-full ${DOT_STYLES[acc.health_status] || "bg-slate-500"}`}
                         />
                       ))
                     )}
@@ -139,17 +152,17 @@ export default function TeamPage() {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 text-xs text-gray-600">
+                  <div className="grid grid-cols-2 gap-2 text-xs text-ce-muted">
                     <p>Received: {rm.total_alerts_received}</p>
                     <p>Actioned: {rm.total_alerts_actioned}</p>
                     <p>Rejected: {rm.total_alerts_rejected}</p>
                     <p>Pending: {rm.total_alerts_pending}</p>
                   </div>
 
-                  <p className="text-xs text-gray-600">
+                  <p className="text-xs text-ce-muted">
                     Avg time to action: {formatTime(rm.avg_time_to_action_minutes)}
                   </p>
-                </div>
+                </Card>
               );
             })}
           </div>
@@ -157,48 +170,48 @@ export default function TeamPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="rounded-lg border border-gray-200 bg-white p-4">
+        <Card className="p-4">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-lg font-semibold text-gray-900">This Week's Competitor Developments</h2>
-            <Link href="/competitors" className="text-xs text-blue-600 hover:underline">
+            <h2 className="text-lg font-semibold text-white">This Week&apos;s Competitor Developments</h2>
+            <Link href="/competitors" className="text-xs text-ce-teal hover:underline">
               Full Competitor Watch →
             </Link>
           </div>
           {topDevelopments.length === 0 ? (
-            <p className="text-sm text-gray-500">{digest?.message || "No competitor digest yet."}</p>
+            <p className="text-sm text-ce-subtle">{digest?.message || "No competitor digest yet."}</p>
           ) : (
             <ul className="space-y-3">
               {topDevelopments.map((d, i) => (
-                <li key={i} className="border-b border-gray-100 pb-2 last:border-0">
+                <li key={i} className="border-b border-ce-border pb-2 last:border-0">
                   <div className="flex items-center gap-2 mb-1">
-                    <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded bg-gray-100 text-gray-700">
+                    <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded bg-ce-elevated text-ce-muted">
                       {d.development_type}
                     </span>
-                    <span className="text-sm font-medium text-gray-900">{d.competitor_name}</span>
-                    <span className="text-xs text-gray-400 ml-auto">score {d.relevance_score}</span>
+                    <span className="text-sm font-medium text-white">{d.competitor_name}</span>
+                    <span className="text-xs text-ce-subtle ml-auto">score {d.relevance_score}</span>
                   </div>
-                  <p className="text-sm text-gray-600">{d.ai_summary || d.summary}</p>
+                  <p className="text-sm text-ce-muted">{d.ai_summary || d.summary}</p>
                 </li>
               ))}
             </ul>
           )}
-        </div>
+        </Card>
 
-        <div className="rounded-lg border border-gray-200 bg-white p-4">
-          <h2 className="text-lg font-semibold text-gray-900 mb-3">Follow-Prompt Conversion</h2>
+        <Card className="p-4">
+          <h2 className="text-lg font-semibold text-white mb-3">Follow-Prompt Conversion</h2>
 
           <div className="flex items-end gap-3 mb-4">
-            <p className="text-3xl font-bold text-gray-900">
+            <p className="text-3xl font-bold text-white">
               {conversionStats.conversion_rate_pct.toFixed(0)}%
             </p>
-            <p className="text-sm text-gray-500 pb-1">
+            <p className="text-sm text-ce-subtle pb-1">
               {conversionStats.total_converted} of {conversionStats.total_prompts_sent} converted
             </p>
           </div>
 
           <table className="w-full text-sm mb-4">
             <thead>
-              <tr className="text-left text-xs text-gray-500">
+              <tr className="text-left text-xs text-ce-subtle">
                 <th className="pb-1">Platform</th>
                 <th className="pb-1">Sent</th>
                 <th className="pb-1">Converted</th>
@@ -207,7 +220,7 @@ export default function TeamPage() {
             </thead>
             <tbody>
               {Object.entries(conversionStats.by_platform).map(([platform, stat]) => (
-                <tr key={platform} className="border-t border-gray-100">
+                <tr key={platform} className="border-t border-ce-border text-ce-muted">
                   <td className="py-1">{PLATFORM_LABELS[platform] || platform}</td>
                   <td className="py-1">{stat.sent}</td>
                   <td className="py-1">{stat.converted}</td>
@@ -217,22 +230,19 @@ export default function TeamPage() {
             </tbody>
           </table>
 
-          <p className="text-xs font-semibold text-gray-500 mb-2">Recent Conversions</p>
+          <p className="text-xs font-semibold text-ce-subtle mb-2">Recent Conversions</p>
           {recentConversions.length === 0 ? (
-            <p className="text-sm text-gray-500">No conversions yet.</p>
+            <p className="text-sm text-ce-subtle">No conversions yet.</p>
           ) : (
             <div className="flex flex-wrap gap-2">
               {recentConversions.slice(0, 3).map((c) => (
-                <span
-                  key={c.id}
-                  className="text-xs bg-blue-50 text-blue-700 px-2 py-1 rounded-full"
-                >
+                <span key={c.id} className="text-xs bg-ce-teal/10 text-ce-teal px-2 py-1 rounded-full">
                   {c.mfd_name} · {PLATFORM_LABELS[c.platform] || c.platform}
                 </span>
               ))}
             </div>
           )}
-        </div>
+        </Card>
       </div>
     </div>
   );

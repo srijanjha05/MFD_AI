@@ -1,1 +1,77 @@
 @import "tailwindcss";
+
+@theme {
+  --color-ce-navy: #0d1b2a;
+  --color-ce-card: #112236;
+  --color-ce-elevated: #162d45;
+  --color-ce-border: #1e3a52;
+  --color-ce-teal: #00c5b0;
+  --color-ce-teal-dark: #00a896;
+  --color-ce-muted: #a0b4c8;
+  --color-ce-subtle: #5a7a94;
+
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-card-hover: 0 4px 20px rgba(0, 0, 0, 0.5), 0 0 0 1px #1e3a52;
+  --shadow-teal-glow: 0 0 20px rgba(0, 197, 176, 0.2);
+  --shadow-red-glow: 0 0 12px rgba(239, 68, 68, 0.2);
+
+  --animate-pulse-slow: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --animate-slide-up: slideUp 200ms ease-out;
+  --animate-fade-in: fadeIn 300ms ease-out;
+}
+
+@keyframes slideUp {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* CE Platform Global Styles */
+body {
+  background-color: #0d1b2a;
+  color: #ffffff;
+}
+
+/* Custom scrollbar for dark theme */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #112236;
+}
+::-webkit-scrollbar-thumb {
+  background: #1e3a52;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #2a4f6e;
+}
+
+/* Smooth transitions for interactive elements */
+button,
+a,
+input,
+select,
+textarea,
+[class*="border"] {
+  transition-property: color, background-color, border-color, box-shadow, transform, opacity;
+  transition-duration: 150ms;
+  transition-timing-function: ease;
+}

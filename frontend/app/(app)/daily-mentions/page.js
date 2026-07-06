@@ -1,25 +1,28 @@
 "use client"
 
 import { useEffect, useState, useCallback } from "react"
+import Button from "@/components/ui/Button"
+import EmptyState from "@/components/ui/EmptyState"
+import { Inbox } from "lucide-react"
 
 const SA_API = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api") + "/sa"
 const DEFAULT_EMAIL = "srijanjha2005@gmail.com"
 
 const COLORS = {
-  positive: { bg: "#dcfce7", text: "#16a34a" },
-  negative: { bg: "#fee2e2", text: "#dc2626" },
-  neutral:  { bg: "#f3f4f6", text: "#6b7280" },
-  mixed:    { bg: "#fef3c7", text: "#d97706" },
+  positive: { bg: "bg-emerald-500/20", text: "text-emerald-400", bar: "#34d399" },
+  negative: { bg: "bg-red-500/20",     text: "text-red-400",     bar: "#f87171" },
+  neutral:  { bg: "bg-slate-500/20",   text: "text-slate-400",   bar: "#64748b" },
+  mixed:    { bg: "bg-amber-500/20",   text: "text-amber-400",   bar: "#fbbf24" },
 }
 
 const ENTITY_COLORS = {
-  "Compoundexpress": "#2563eb",
-  "JezzMoney":       "#7c3aed",
-  "AssetPlus":       "#db2777",
-  "AdvisorKhoj":     "#d97706",
-  "Investwell":      "#059669",
-  "RedVision":       "#0ea5e9",
-  "DSPMutualFund":   "#f97316",
+  "Compoundexpress": "#00c5b0",
+  "JezzMoney":       "#c084fc",
+  "AssetPlus":       "#f472b6",
+  "AdvisorKhoj":     "#fbbf24",
+  "Investwell":      "#60a5fa",
+  "RedVision":       "#38bdf8",
+  "DSPMutualFund":   "#fb923c",
 }
 
 const ENTITY_NAMES = [
@@ -76,10 +79,7 @@ function formatDate(iso) {
 function SentimentBadge({ sentiment }) {
   const c = COLORS[sentiment] || COLORS.neutral
   return (
-    <span style={{
-      background: c.bg, color: c.text, padding: "2px 8px",
-      borderRadius: 10, fontSize: 11, fontWeight: 600, textTransform: "capitalize"
-    }}>
+    <span className={`${c.bg} ${c.text} px-2 py-0.5 rounded-full text-[11px] font-semibold capitalize`}>
       {sentiment}
     </span>
   )
@@ -87,11 +87,7 @@ function SentimentBadge({ sentiment }) {
 
 function FirstPartyBadge() {
   return (
-    <span style={{
-      background: "#fef9c3", color: "#854d0e", padding: "2px 6px",
-      borderRadius: 4, fontSize: 10, fontWeight: 700, textTransform: "uppercase",
-      letterSpacing: "0.5px", border: "1px solid #fde047"
-    }}>
+    <span className="bg-amber-500/20 text-amber-400 border border-amber-500/40 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide">
       1st Party
     </span>
   )
@@ -101,34 +97,23 @@ function MentionRow({ m }) {
   const dateStr = m.published_at ? formatDate(m.published_at) : m.collected_at ? formatDate(m.collected_at) : "—"
   const firstParty = isFirstParty(m.source_url, m.entity)
   return (
-    <div style={{
-      display: "flex", flexDirection: "column", gap: 4,
-      padding: "10px 14px", borderBottom: "1px solid #f3f4f6"
-    }}>
-      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-        <span style={{
-          background: "#eef2ff", color: ENTITY_COLORS[m.entity] || "#374151",
-          padding: "2px 8px", borderRadius: 10, fontSize: 11, fontWeight: 700
-        }}>
+    <div className="flex flex-col gap-1 px-3.5 py-2.5 border-b border-ce-border last:border-b-0">
+      <div className="flex gap-2 items-center flex-wrap">
+        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold" style={{ background: "rgba(0,197,176,0.12)", color: ENTITY_COLORS[m.entity] || "#a0b4c8" }}>
           {m.entity}
         </span>
         <SentimentBadge sentiment={m.sentiment} />
         {firstParty && <FirstPartyBadge />}
-        {m.platform && (
-          <span style={{ fontSize: 11, color: "#9ca3af" }}>{m.platform}</span>
-        )}
-        <span style={{ fontSize: 11, color: "#9ca3af" }}>{dateStr}</span>
+        {m.platform && <span className="text-[11px] text-ce-subtle">{m.platform}</span>}
+        <span className="text-[11px] text-ce-subtle">{dateStr}</span>
       </div>
-      {m.key_phrase && (
-        <p style={{ margin: 0, fontSize: 12, fontStyle: "italic", color: "#374151" }}>"{m.key_phrase}"</p>
-      )}
+      {m.key_phrase && <p className="m-0 text-xs italic text-ce-muted">"{m.key_phrase}"</p>}
       {m.source_url ? (
-        <a href={m.source_url} target="_blank" rel="noopener noreferrer"
-           style={{ fontSize: 12, color: "#2563eb", wordBreak: "break-all" }}>
+        <a href={m.source_url} target="_blank" rel="noopener noreferrer" className="text-xs text-ce-teal hover:underline break-all">
           {m.source_url}
         </a>
       ) : (
-        <span style={{ fontSize: 12, color: "#d1d5db" }}>No URL</span>
+        <span className="text-xs text-ce-subtle">No URL</span>
       )}
     </div>
   )
@@ -141,35 +126,20 @@ function EntityGroup({ entity, mentions }) {
   const total = mentions.length
 
   return (
-    <div style={{
-      border: "1px solid #e5e7eb", borderRadius: 10, overflow: "hidden", marginBottom: 12
-    }}>
+    <div className="border border-ce-border rounded-xl overflow-hidden mb-3 bg-ce-card">
       <button
         onClick={() => setOpen(o => !o)}
-        style={{
-          width: "100%", textAlign: "left", padding: "12px 16px",
-          background: "#f9fafb", border: "none", cursor: "pointer",
-          display: "flex", alignItems: "center", gap: 10
-        }}
+        className="w-full text-left px-4 py-3 bg-ce-elevated border-none cursor-pointer flex items-center gap-2.5 hover:bg-ce-border/40 transition-colors"
       >
-        <span style={{
-          width: 10, height: 10, borderRadius: "50%",
-          background: ENTITY_COLORS[entity] || "#9ca3af", flexShrink: 0
-        }} />
-        <strong style={{ fontSize: 14 }}>{entity}</strong>
-        <span style={{ fontSize: 12, color: "#6b7280" }}>
+        <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: ENTITY_COLORS[entity] || "#5a7a94" }} />
+        <strong className="text-sm text-white">{entity}</strong>
+        <span className="text-xs text-ce-muted">
           {total} mention{total !== 1 ? "s" : ""}
           {total > 0 && ` · ${Math.round(pos/total*100)}% pos · ${Math.round(neg/total*100)}% neg`}
         </span>
-        <span style={{ marginLeft: "auto", fontSize: 12, color: "#9ca3af" }}>
-          {open ? "▲" : "▼"}
-        </span>
+        <span className="ml-auto text-xs text-ce-subtle">{open ? "▲" : "▼"}</span>
       </button>
-      {open && (
-        <div>
-          {mentions.map((m, i) => <MentionRow key={m.id || i} m={m} />)}
-        </div>
-      )}
+      {open && <div>{mentions.map((m, i) => <MentionRow key={m.id || i} m={m} />)}</div>}
     </div>
   )
 }
@@ -298,65 +268,52 @@ export default function DailyMentions() {
     return line + "."
   }
 
+  const inputClass = "rounded-lg border border-ce-border bg-ce-elevated px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-ce-teal focus:border-ce-teal"
+
   return (
-    <div style={{ maxWidth: 900, margin: "0 auto", padding: 24 }}>
-      <header style={{ marginBottom: 20 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
+    <div className="max-w-[900px] mx-auto p-6 animate-fade-in">
+      <header className="mb-5">
+        <div className="flex justify-between items-start flex-wrap gap-3">
           <div>
-            <h1 style={{ margin: 0, fontSize: 22 }}>Daily Mentions</h1>
-            <p style={{ color: "#6b7280", margin: "4px 0 0", fontSize: 13 }}>
+            <h1 className="text-2xl font-bold text-white m-0">Daily Mentions</h1>
+            <p className="text-ce-muted mt-1 text-[13px]">
               All mentions across all companies, filtered by date
             </p>
-            <a href="/competitive-intelligence" style={{ fontSize: 12, color: "#2563eb" }}>← Back to Competitive Intelligence</a>
+            <a href="/competitive-intelligence" className="text-xs text-ce-teal hover:underline">← Back to Competitive Intelligence</a>
           </div>
-          <button
-            onClick={() => setShowEmailPanel(p => !p)}
-            style={{
-              padding: "10px 18px", borderRadius: 8, border: "none",
-              background: "#2563eb", color: "#fff", fontWeight: 600, cursor: "pointer"
-            }}
-          >
+          <Button variant="primary" onClick={() => setShowEmailPanel(p => !p)}>
             Email These Mentions
-          </button>
+          </Button>
         </div>
       </header>
 
       {/* Email panel */}
       {showEmailPanel && (
-        <div style={{
-          background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 10,
-          padding: 16, marginBottom: 20
-        }}>
-          <h3 style={{ margin: "0 0 12px", fontSize: 15, color: "#1d4ed8" }}>Send Mentions via Email</h3>
-          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-            <label style={{ fontSize: 13, color: "#374151" }}>To:</label>
+        <div className="bg-ce-teal/5 border border-ce-teal/30 rounded-xl p-4 mb-5">
+          <h3 className="m-0 mb-3 text-[15px] text-ce-teal font-semibold">Send Mentions via Email</h3>
+          <div className="flex gap-2.5 items-center flex-wrap">
+            <label className="text-[13px] text-ce-muted">To:</label>
             <input
               type="email" value={emailTo}
               onChange={e => setEmailTo(e.target.value)}
-              style={{ padding: "7px 12px", borderRadius: 6, border: "1px solid #93c5fd", fontSize: 13, minWidth: 240 }}
+              className={`${inputClass} min-w-[240px]`}
             />
-            <button
+            <Button
+              variant="primary" size="sm"
               onClick={sendEmail} disabled={sending || !mentions || mentions.length === 0}
-              style={{
-                padding: "8px 16px", borderRadius: 6, border: "none",
-                background: (sending || !mentions || mentions.length === 0) ? "#93c5fd" : "#1d4ed8",
-                color: "#fff", fontWeight: 600, cursor: "pointer", fontSize: 13
-              }}
+              loading={sending}
             >
               {sending ? "Sending..." : `Send ${totalCount} mentions`}
-            </button>
+            </Button>
           </div>
-          <p style={{ fontSize: 12, color: "#6b7280", margin: "8px 0 0" }}>
+          <p className="text-xs text-ce-subtle mt-2">
             Will send {totalCount} mentions ({urlCount} with links) for {dateFrom} → {dateTo}
-            {" "}· filtered by <strong>{dateField === "published_at" ? "publish date" : "collection date"}</strong>
+            {" "}· filtered by <strong className="text-ce-muted">{dateField === "published_at" ? "publish date" : "collection date"}</strong>
           </p>
           {emailResult && (
-            <div style={{
-              marginTop: 10, padding: "8px 12px", borderRadius: 6,
-              background: emailResult.status === "sent" ? "#dcfce7" : "#fee2e2",
-              color: emailResult.status === "sent" ? "#16a34a" : "#dc2626",
-              fontSize: 13, fontWeight: 600
-            }}>
+            <div className={`mt-2.5 px-3 py-2 rounded-lg text-sm font-semibold ${
+              emailResult.status === "sent" ? "bg-emerald-500/20 text-emerald-400" : "bg-red-500/20 text-red-400"
+            }`}>
               {emailResult.status === "sent"
                 ? `Sent to ${emailResult.to} · Resend ID: ${emailResult.resend_id}`
                 : `Error: ${emailResult.message}`}
@@ -366,12 +323,9 @@ export default function DailyMentions() {
       )}
 
       {/* Filters */}
-      <div style={{
-        background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10,
-        padding: 16, marginBottom: 20, display: "flex", flexDirection: "column", gap: 12
-      }}>
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <span style={{ fontSize: 12, color: "#6b7280" }}>Filter by:</span>
+      <div className="bg-ce-card border border-ce-border rounded-xl p-4 mb-5 flex flex-col gap-3">
+        <div className="flex gap-2 items-center flex-wrap">
+          <span className="text-xs text-ce-subtle">Filter by:</span>
           {[
             ["published_at", "Published date"],
             ["collected_at", "Collection date"],
@@ -379,20 +333,17 @@ export default function DailyMentions() {
             <button
               key={val}
               onClick={() => setDateField(val)}
-              style={{
-                padding: "5px 12px", borderRadius: 6, border: "1px solid #d1d5db",
-                background: dateField === val ? "#eff6ff" : "#fff",
-                color: dateField === val ? "#1d4ed8" : "#374151",
-                fontSize: 12, cursor: "pointer", fontWeight: dateField === val ? 700 : 400
-              }}
+              className={`px-3 py-1.5 rounded-lg text-xs border ${
+                dateField === val ? "bg-ce-teal/20 text-ce-teal border-ce-teal/50 font-bold" : "border-ce-border text-ce-muted font-normal"
+              }`}
             >
               {label}
             </button>
           ))}
         </div>
 
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <span style={{ fontSize: 12, color: "#6b7280", alignSelf: "center" }}>Quick range:</span>
+        <div className="flex gap-2 flex-wrap">
+          <span className="text-xs text-ce-subtle self-center">Quick range:</span>
           {[
             ["Today",    isoToday(),      isoToday()     ],
             ["Yesterday",isoNDaysAgo(1),  isoNDaysAgo(1) ],
@@ -402,62 +353,52 @@ export default function DailyMentions() {
             <button
               key={label}
               onClick={() => setQuickRange(from, to)}
-              style={{
-                padding: "5px 12px", borderRadius: 6, border: "1px solid #d1d5db",
-                background: (dateFrom === from && dateTo === to) ? "#eff6ff" : "#fff",
-                color: (dateFrom === from && dateTo === to) ? "#1d4ed8" : "#374151",
-                fontSize: 12, cursor: "pointer", fontWeight: (dateFrom === from && dateTo === to) ? 700 : 400
-              }}
+              className={`px-3 py-1.5 rounded-lg text-xs border ${
+                (dateFrom === from && dateTo === to) ? "bg-ce-teal/20 text-ce-teal border-ce-teal/50 font-bold" : "border-ce-border text-ce-muted font-normal"
+              }`}
             >
               {label}
             </button>
           ))}
         </div>
 
-        <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-          <label style={{ fontSize: 13, color: "#374151", display: "flex", alignItems: "center", gap: 6 }}>
+        <div className="flex gap-3 items-center flex-wrap">
+          <label className="text-[13px] text-ce-muted flex items-center gap-1.5">
             From:
-            <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)}
-                   style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid #d1d5db", fontSize: 13 }} />
+            <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className={inputClass} />
           </label>
-          <label style={{ fontSize: 13, color: "#374151", display: "flex", alignItems: "center", gap: 6 }}>
+          <label className="text-[13px] text-ce-muted flex items-center gap-1.5">
             To:
-            <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)}
-                   style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid #d1d5db", fontSize: 13 }} />
+            <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className={inputClass} />
           </label>
-          <select value={entityFilter} onChange={e => setEntityFilter(e.target.value)}
-                  style={{ padding: "7px 12px", borderRadius: 6, border: "1px solid #d1d5db", fontSize: 13 }}>
+          <select value={entityFilter} onChange={e => setEntityFilter(e.target.value)} className={inputClass}>
             <option value="">All companies</option>
             {ENTITY_NAMES.map(n => <option key={n} value={n}>{n}</option>)}
           </select>
-          <select value={platformFilter} onChange={e => setPlatformFilter(e.target.value)}
-                  style={{ padding: "7px 12px", borderRadius: 6, border: "1px solid #d1d5db", fontSize: 13 }}>
+          <select value={platformFilter} onChange={e => setPlatformFilter(e.target.value)} className={inputClass}>
             <option value="">All platforms</option>
             {platforms.map(p => <option key={p} value={p}>{p}</option>)}
           </select>
         </div>
 
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <span style={{ fontSize: 12, color: "#6b7280" }}>Sentiment:</span>
+        <div className="flex gap-2 items-center flex-wrap">
+          <span className="text-xs text-ce-subtle">Sentiment:</span>
           {[
-            { value: "",         label: "All",      bg: "#f3f4f6", text: "#374151", activeBg: "#e5e7eb"  },
-            { value: "positive", label: "Positive", bg: "#dcfce7", text: "#16a34a", activeBg: "#bbf7d0"  },
-            { value: "negative", label: "Negative", bg: "#fee2e2", text: "#dc2626", activeBg: "#fecaca"  },
-            { value: "neutral",  label: "Neutral",  bg: "#f3f4f6", text: "#6b7280", activeBg: "#e5e7eb"  },
-            { value: "mixed",    label: "Mixed",    bg: "#fef3c7", text: "#d97706", activeBg: "#fde68a"  },
-          ].map(({ value, label, bg, text, activeBg }) => {
+            { value: "",         label: "All" },
+            { value: "positive", label: "Positive" },
+            { value: "negative", label: "Negative" },
+            { value: "neutral",  label: "Neutral" },
+            { value: "mixed",    label: "Mixed" },
+          ].map(({ value, label }) => {
             const active = sentimentFilter === value
+            const c = COLORS[value] || { bg: "bg-slate-500/20", text: "text-slate-400" }
             return (
               <button
                 key={value}
                 onClick={() => setSentimentFilter(value)}
-                style={{
-                  padding: "5px 12px", borderRadius: 6, fontSize: 12, cursor: "pointer",
-                  border: active ? "1.5px solid currentColor" : "1px solid #d1d5db",
-                  background: active ? activeBg : bg,
-                  color: text,
-                  fontWeight: active ? 700 : 400,
-                }}
+                className={`px-3 py-1.5 rounded-lg text-xs border ${
+                  active ? `${c.bg} ${c.text} border-current font-bold` : "border-ce-border text-ce-muted font-normal"
+                }`}
               >
                 {label}
               </button>
@@ -468,75 +409,59 @@ export default function DailyMentions() {
 
       {/* Summary bar */}
       {mentions !== null && !loading && (
-        <div style={{
-          display: "flex", gap: 16, marginBottom: 16, flexWrap: "wrap", fontSize: 13, color: "#374151"
-        }}>
-          <span><strong>{totalCount}</strong> mentions</span>
-          <span><strong>{urlCount}</strong> with links</span>
-          <span><strong>{Object.keys(byEntity).length}</strong> companies</span>
-          {loading && <span style={{ color: "#9ca3af" }}>Loading...</span>}
+        <div className="flex gap-4 mb-4 flex-wrap text-[13px] text-ce-muted">
+          <span><strong className="text-white">{totalCount}</strong> mentions</span>
+          <span><strong className="text-white">{urlCount}</strong> with links</span>
+          <span><strong className="text-white">{Object.keys(byEntity).length}</strong> companies</span>
         </div>
       )}
 
       {/* Content Sentiment Brief */}
       {!loading && mentions !== null && briefTotal > 0 && (
-        <div style={{
-          background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10,
-          padding: 18, marginBottom: 20
-        }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
+        <div className="bg-ce-card border border-ce-border rounded-xl p-5 mb-5">
+          <div className="flex justify-between items-start flex-wrap gap-2 mb-3.5">
             <div>
-              <span style={{ fontSize: 11, fontWeight: 700, color: "#6b7280", textTransform: "uppercase", letterSpacing: 1 }}>
+              <span className="text-[11px] font-bold text-ce-subtle uppercase tracking-wider">
                 Content Sentiment Brief
               </span>
-              <p style={{ margin: "2px 0 0", fontSize: 12, color: "#9ca3af" }}>{briefLabel()}</p>
+              <p className="mt-0.5 text-xs text-ce-subtle">{briefLabel()}</p>
             </div>
-            <span style={{
-              padding: "4px 12px", borderRadius: 20, fontSize: 12, fontWeight: 700,
-              background: COLORS[dominantSentiment]?.bg || "#f3f4f6",
-              color: COLORS[dominantSentiment]?.text || "#374151",
-              textTransform: "capitalize"
-            }}>
+            <span className={`px-3 py-1 rounded-full text-xs font-bold capitalize ${COLORS[dominantSentiment]?.bg || "bg-slate-500/20"} ${COLORS[dominantSentiment]?.text || "text-slate-400"}`}>
               {dominantSentiment}
             </span>
           </div>
 
           {/* Stacked bar */}
-          <div style={{ display: "flex", height: 10, borderRadius: 6, overflow: "hidden", marginBottom: 12 }}>
-            {posPct > 0 && <div style={{ width: `${posPct}%`, background: "#16a34a" }} title={`Positive ${posPct}%`} />}
-            {negPct > 0 && <div style={{ width: `${negPct}%`, background: "#dc2626" }} title={`Negative ${negPct}%`} />}
-            {mixPct > 0 && <div style={{ width: `${mixPct}%`, background: "#d97706" }} title={`Mixed ${mixPct}%`} />}
-            {neuPct > 0 && <div style={{ width: `${neuPct}%`, background: "#d1d5db" }} title={`Neutral ${neuPct}%`} />}
+          <div className="flex h-2.5 rounded-md overflow-hidden mb-3">
+            {posPct > 0 && <div style={{ width: `${posPct}%`, background: COLORS.positive.bar }} title={`Positive ${posPct}%`} />}
+            {negPct > 0 && <div style={{ width: `${negPct}%`, background: COLORS.negative.bar }} title={`Negative ${negPct}%`} />}
+            {mixPct > 0 && <div style={{ width: `${mixPct}%`, background: COLORS.mixed.bar }} title={`Mixed ${mixPct}%`} />}
+            {neuPct > 0 && <div style={{ width: `${neuPct}%`, background: COLORS.neutral.bar }} title={`Neutral ${neuPct}%`} />}
           </div>
 
           {/* Breakdown numbers */}
-          <div style={{ display: "flex", gap: 20, flexWrap: "wrap", marginBottom: 10 }}>
+          <div className="flex gap-5 flex-wrap mb-2.5">
             {[
-              { label: "Positive", count: briefPos, pct: posPct, color: "#16a34a" },
-              { label: "Negative", count: briefNeg, pct: negPct, color: "#dc2626" },
-              { label: "Mixed",    count: briefMix, pct: mixPct, color: "#d97706" },
-              { label: "Neutral",  count: briefNeu, pct: neuPct, color: "#6b7280" },
-            ].map(({ label, count, pct, color }) => count > 0 && (
-              <div key={label} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                <span style={{ fontSize: 18, fontWeight: 700, color }}>{pct}%</span>
-                <span style={{ fontSize: 11, color: "#9ca3af" }}>{label} · {count}</span>
+              { label: "Positive", count: briefPos, pct: posPct, className: "text-emerald-400" },
+              { label: "Negative", count: briefNeg, pct: negPct, className: "text-red-400" },
+              { label: "Mixed",    count: briefMix, pct: mixPct, className: "text-amber-400" },
+              { label: "Neutral",  count: briefNeu, pct: neuPct, className: "text-slate-400" },
+            ].map(({ label, count, pct, className }) => count > 0 && (
+              <div key={label} className="flex flex-col gap-0.5">
+                <span className={`text-lg font-bold ${className}`}>{pct}%</span>
+                <span className="text-[11px] text-ce-subtle">{label} · {count}</span>
               </div>
             ))}
           </div>
 
-          <p style={{ margin: 0, fontSize: 13, color: "#374151", fontStyle: "italic" }}>{briefNarrative()}</p>
+          <p className="m-0 text-sm text-ce-muted italic">{briefNarrative()}</p>
         </div>
       )}
 
-      {loading && <p style={{ color: "#9ca3af" }}>Loading...</p>}
+      {loading && <p className="text-ce-subtle">Loading...</p>}
 
       {!loading && mentions !== null && mentions.length === 0 && (
-        <div style={{
-          textAlign: "center", padding: 40, color: "#9ca3af",
-          background: "#fff", borderRadius: 10, border: "1px solid #e5e7eb"
-        }}>
-          No mentions found for the selected date range.
-        </div>
+        <EmptyState icon={Inbox} title="No mentions found" description="No mentions found for the selected date range." />
       )}
 
       {!loading && [...entityKeys, ...otherKeys].map(entity => (
