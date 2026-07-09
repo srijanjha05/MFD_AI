@@ -170,6 +170,7 @@ def send_whats_new(body: SendWhatsNewRequest):
         "Compoundexpress": "#2563eb",
         "Investwell":      "#059669",
         "RedVision":       "#0ea5e9",
+        "Wylth":           "#d946ef",
     }
 
     html_parts = [

@@ -23,11 +23,12 @@ const ENTITY_COLORS = {
   "Investwell":      "#60a5fa",
   "RedVision":       "#38bdf8",
   "DSPMutualFund":   "#fb923c",
+  "Wylth":           "#e879f9",
 }
 
 const ENTITY_NAMES = [
   "Compoundexpress", "JezzMoney", "AssetPlus",
-  "AdvisorKhoj", "Investwell", "RedVision", "DSPMutualFund"
+  "AdvisorKhoj", "Investwell", "RedVision", "DSPMutualFund", "Wylth"
 ]
 
 const ENTITY_OWN_DOMAINS = {
@@ -38,6 +39,7 @@ const ENTITY_OWN_DOMAINS = {
   "Investwell":      { own_domains: ["investwellonline.com"],                       own_handles: ["investwell", "investwellsoftware", "mint-by-investwell"] },
   "RedVision":       { own_domains: ["redvisiontechnologies.com"],                  own_handles: ["redvisiontechnologies", "redvision"] },
   "DSPMutualFund":   { own_domains: ["dspim.com", "dspblackrock.com"],              own_handles: ["dspim", "dspmutualfund", "dsp_mf"] },
+  "Wylth":           { own_domains: ["wylth.com", "studio.wylth.com", "crm.wylth.com"], own_handles: ["wylth"] },
 }
 
 const OWNED_PLATFORM_DOMAINS = [

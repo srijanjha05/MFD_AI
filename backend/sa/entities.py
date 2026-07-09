@@ -125,6 +125,48 @@ ENTITIES = [
         ],
         "linkedin_company": "redvision-technologies",
     },
+    {
+        "name": "Wylth",
+        "queries": [
+            "Wylth MFD platform",
+            "Wylth mutual fund distributor software",
+            "Wylth IFA platform India",
+            "Wylth review",
+            "wylth.com review",
+            "Wylth Pro app review",
+            "Wylth Studio review",
+            "Wylth complaints",
+            "Wylth pricing",
+            "Wylth alternative",
+            "Wylth vs Investwell",
+            "Wylth vs REDVision",
+            "Wylth vs Compoundexpress",
+            "Wylth IFA software India",
+            "Wylth wealth platform IFA",
+            "Wylth loan against mutual funds",
+        ],
+        "exclude_domain": "wylth.com",
+        "description": "an Indian fintech platform (wylth.com) — a unified mutual fund and "
+                        "multi-asset platform for mutual fund distributors (MFDs) and IFAs, "
+                        "offering mutual funds, bonds, P2P investments, insurance, loans "
+                        "against mutual funds, white-label distributor apps, and the "
+                        "'Wylth Studio' investor engagement tool",
+        "own_domains": ["wylth.com", "studio.wylth.com", "crm.wylth.com"],
+        "own_handles": ["wylth"],
+        "aliases": ["Wylth Studio", "Wylth Pro", "wylth.com"],
+        "query_terms": [
+            "MFD platform", "mutual fund distributor software", "IFA platform",
+            "wealth platform", "IFA software India"
+        ],
+        "app_ids": {
+            "play_store": ["com.wylth.wylthinvestorapp", "com.wylth.ifa"],
+            "app_store": [],
+        },
+        "blog_urls": [
+            "https://www.wylth.com/blog",
+        ],
+        "linkedin_company": "wylth",
+    },
 ]
 
 ENTITY_NAMES = [e["name"] for e in ENTITIES]

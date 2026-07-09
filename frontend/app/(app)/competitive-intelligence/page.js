@@ -6,7 +6,8 @@ import {
   ResponsiveContainer, LineChart, Line
 } from "recharts"
 import Button from "@/components/ui/Button"
-import { RefreshCw } from "lucide-react"
+import { RefreshCw, Download, Lightbulb, ThumbsUp, ExternalLink } from "lucide-react"
+import { jsPDF } from "jspdf"
 
 const SA_API = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api") + "/sa"
 
@@ -27,9 +28,10 @@ const ENTITY_COLORS = {
   "Compoundexpress": "#00c5b0",
   "Investwell":      "#60a5fa",
   "RedVision":       "#38bdf8",
+  "Wylth":           "#e879f9",
 }
 
-const ENTITY_NAMES = ["Compoundexpress", "Investwell", "RedVision"]
+const ENTITY_NAMES = ["Compoundexpress", "Investwell", "RedVision", "Wylth"]
 const SENTIMENTS = ["positive", "negative", "neutral", "mixed"]
 
 function SentimentBadge({ sentiment }) {
@@ -130,6 +132,47 @@ function EntityCard({ entity, hasData, summary }) {
   )
 }
 
+function TrendChart() {
+  const [entity, setEntity] = useState("Compoundexpress")
+  const [trend, setTrend] = useState(null)
+
+  useEffect(() => {
+    fetch(`${SA_API}/sentiment/trend?entity=${entity}&weeks=4`)
+      .then(r => r.json())
+      .then(setTrend)
+      .catch(() => setTrend({ weeks: [] }))
+  }, [entity])
+
+  return (
+    <div className="mt-8 pt-6 border-t border-ce-border">
+      <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
+        <h3 className="text-white font-semibold text-base m-0">Sentiment Trend (4 weeks)</h3>
+        <select value={entity} onChange={e => setEntity(e.target.value)}
+                className="rounded-lg border border-ce-border bg-ce-elevated px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-ce-teal focus:border-ce-teal">
+          {ENTITY_NAMES.map(n => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </div>
+
+      {!trend && <p className="text-ce-subtle">Loading...</p>}
+      {trend && trend.weeks.length === 0 && <p className="text-ce-subtle">No trend data yet.</p>}
+
+      {trend && trend.weeks.length > 0 && (
+        <ResponsiveContainer width="100%" height={300}>
+          <LineChart data={trend.weeks}>
+            <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
+            <XAxis dataKey="week_start" tick={{ fill: CHART_TICK, fontSize: 12 }} stroke={CHART_GRID} />
+            <YAxis tick={{ fill: CHART_TICK, fontSize: 12 }} stroke={CHART_GRID} />
+            <Tooltip contentStyle={TOOLTIP_STYLE} />
+            <Legend wrapperStyle={{ color: CHART_TICK, fontSize: 12 }} />
+            <Line type="monotone" dataKey="positive_pct" name="Positive %" stroke={COLORS.positive.bar} strokeWidth={2} />
+            <Line type="monotone" dataKey="negative_pct" name="Negative %" stroke={COLORS.negative.bar} strokeWidth={2} />
+          </LineChart>
+        </ResponsiveContainer>
+      )}
+    </div>
+  )
+}
+
 function OverviewView({ platform, setOverviewPlatform }) {
   const [overview, setOverview] = useState(null)
   const [platforms, setPlatforms] = useState([])
@@ -182,6 +225,8 @@ function OverviewView({ platform, setOverviewPlatform }) {
           ))}
         </div>
       )}
+
+      <TrendChart />
     </div>
   )
 }
@@ -242,9 +287,189 @@ function DateRangeBanner() {
   )
 }
 
-function MentionCard({ m }) {
+const PDF_SENTIMENT_RGB = {
+  positive: [52, 211, 153],
+  negative: [248, 113, 113],
+  neutral:  [148, 163, 184],
+  mixed:    [192, 132, 252],
+}
+const PDF_ENTITY_RGB = {
+  "Compoundexpress": [0, 197, 176],
+  "Investwell":      [96, 165, 250],
+  "RedVision":       [56, 189, 248],
+  "Wylth":           [232, 121, 249],
+}
+const PDF_BRAND_RGB = [0, 197, 176]
+const PDF_AMBER_RGB = [217, 119, 6]
+const PDF_LINK_RGB = [37, 99, 235]
+
+function downloadMentionsPdf(mentions) {
+  const doc = new jsPDF({ unit: "pt", format: "a4" })
+  const pageWidth = doc.internal.pageSize.getWidth()
+  const pageHeight = doc.internal.pageSize.getHeight()
+  const margin = 44
+  const maxWidth = pageWidth - margin * 2
+  const footerReserve = 28
+  let y
+
+  function drawHeaderBand() {
+    doc.setFillColor(...PDF_BRAND_RGB)
+    doc.rect(0, 0, pageWidth, 64, "F")
+    doc.setTextColor(255, 255, 255)
+    doc.setFontSize(16)
+    doc.setFont(undefined, "bold")
+    doc.text("Competitive Intelligence — Selected Mentions", margin, 32)
+    doc.setFontSize(9.5)
+    doc.setFont(undefined, "normal")
+    doc.text(
+      `Exported ${new Date().toLocaleString()}  ·  ${mentions.length} mention${mentions.length !== 1 ? "s" : ""}`,
+      margin, 49
+    )
+    doc.setTextColor(0)
+    y = 92
+  }
+
+  function drawContinuationAccent() {
+    doc.setFillColor(...PDF_BRAND_RGB)
+    doc.rect(0, 0, pageWidth, 5, "F")
+    y = margin
+  }
+
+  function newPage() {
+    doc.addPage()
+    drawContinuationAccent()
+  }
+
+  function ensureSpace(height) {
+    if (y + height > pageHeight - footerReserve) newPage()
+  }
+
+  function pill(text, x, yPos, rgb, textRgb = [255, 255, 255]) {
+    doc.setFontSize(8)
+    doc.setFont(undefined, "bold")
+    const w = doc.getTextWidth(text) + 12
+    doc.setFillColor(...rgb)
+    doc.roundedRect(x, yPos - 10, w, 14, 7, 7, "F")
+    doc.setTextColor(...textRgb)
+    doc.text(text, x + 6, yPos)
+    doc.setTextColor(0)
+    doc.setFont(undefined, "normal")
+    return w
+  }
+
+  drawHeaderBand()
+
+  mentions.forEach((m, i) => {
+    ensureSpace(40)
+
+    // Card top divider + index
+    doc.setDrawColor(226, 232, 240)
+    doc.setLineWidth(0.75)
+    doc.line(margin, y, pageWidth - margin, y)
+    y += 18
+
+    doc.setFontSize(9)
+    doc.setTextColor(150)
+    doc.setFont(undefined, "normal")
+    doc.text(`${i + 1}`, margin, y)
+    doc.setTextColor(0)
+
+    // Entity name (colored) + sentiment/intensity pills, all on one row
+    const entityRgb = PDF_ENTITY_RGB[m.entity] || [90, 122, 148]
+    doc.setFontSize(12.5)
+    doc.setFont(undefined, "bold")
+    doc.setTextColor(...entityRgb)
+    doc.text(m.entity, margin + 16, y)
+    const entityWidth = doc.getTextWidth(m.entity)
+    doc.setTextColor(0)
+    doc.setFont(undefined, "normal")
+
+    let pillX = margin + 16 + entityWidth + 10
+    pillX += pill(m.sentiment.toUpperCase(), pillX, y, PDF_SENTIMENT_RGB[m.sentiment] || [148, 163, 184]) + 6
+    if (m.is_first_party) {
+      pillX += pill("FIRST-PARTY", pillX, y, PDF_AMBER_RGB) + 6
+    }
+    y += 16
+
+    // Meta line
+    doc.setFontSize(8.5)
+    doc.setTextColor(120)
+    const meta = [m.platform, m.source, m.publication_name, m.intensity,
+      formatDate(m.published_at) || (m.collected_at ? `${formatDate(m.collected_at)} (collected)` : null)]
+      .filter(Boolean).join("   ·   ")
+    if (meta) {
+      const metaLines = doc.splitTextToSize(meta, maxWidth - 16)
+      ensureSpace(metaLines.length * 11)
+      doc.text(metaLines, margin + 16, y)
+      y += metaLines.length * 11 + 6
+    }
+    doc.setTextColor(0)
+
+    // Key phrase, boxed
+    if (m.key_phrase) {
+      doc.setFontSize(9.5)
+      doc.setFont(undefined, "italic")
+      const phraseLines = doc.splitTextToSize(`"${m.key_phrase}"`, maxWidth - 32)
+      const boxHeight = phraseLines.length * 12 + 12
+      ensureSpace(boxHeight + 8)
+      doc.setFillColor(243, 246, 249)
+      doc.roundedRect(margin + 16, y - 9, maxWidth - 16, boxHeight, 4, 4, "F")
+      doc.setTextColor(60, 90, 110)
+      doc.text(phraseLines, margin + 24, y)
+      doc.setTextColor(0)
+      doc.setFont(undefined, "normal")
+      y += boxHeight + 6
+    }
+
+    // Body snippet
+    if (m.raw_text) {
+      doc.setFontSize(9.5)
+      const bodyLines = doc.splitTextToSize(m.raw_text, maxWidth - 16)
+      ensureSpace(bodyLines.length * 12)
+      doc.setTextColor(40)
+      doc.text(bodyLines, margin + 16, y)
+      doc.setTextColor(0)
+      y += bodyLines.length * 12 + 6
+    }
+
+    // Source link
+    if (m.source_url) {
+      doc.setFontSize(8.5)
+      const urlLines = doc.splitTextToSize(m.source_url, maxWidth - 16)
+      ensureSpace(urlLines.length * 11)
+      doc.setTextColor(...PDF_LINK_RGB)
+      doc.textWithLink(urlLines[0], margin + 16, y, { url: m.source_url })
+      doc.setTextColor(0)
+      y += urlLines.length * 11
+    }
+
+    y += 20
+  })
+
+  // Footer: page numbers on every page
+  const totalPages = doc.internal.getNumberOfPages()
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p)
+    doc.setFontSize(8)
+    doc.setTextColor(150)
+    doc.text("Compoundexpress — Competitive Intelligence", margin, pageHeight - 16)
+    doc.text(`Page ${p} of ${totalPages}`, pageWidth - margin, pageHeight - 16, { align: "right" })
+    doc.setTextColor(0)
+  }
+
+  doc.save(`mentions-export-${new Date().toISOString().slice(0, 10)}.pdf`)
+}
+
+function MentionCard({ m, selected, onToggle }) {
   return (
-    <div className="bg-ce-card border border-ce-border rounded-xl p-3.5 hover:shadow-card-hover transition-all">
+    <div className={`bg-ce-card border rounded-xl p-3.5 hover:shadow-card-hover transition-all flex gap-3 ${selected ? "border-ce-teal" : "border-ce-border"}`}>
+      <input
+        type="checkbox"
+        checked={!!selected}
+        onChange={() => onToggle(m.id)}
+        className="mt-1 flex-shrink-0 w-4 h-4 accent-[#00c5b0] cursor-pointer"
+      />
+      <div className="flex-1 min-w-0">
       <div className="flex gap-2 items-center mb-1.5 flex-wrap">
         <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold" style={{ background: "rgba(0,197,176,0.12)", color: ENTITY_COLORS[m.entity] || "#a0b4c8" }}>
           {m.entity}
@@ -277,6 +502,7 @@ function MentionCard({ m }) {
           {m.source_url}
         </a>
       )}
+      </div>
     </div>
   )
 }
@@ -295,6 +521,7 @@ function MentionsView() {
   const [dateFrom, setDateFrom] = useState(isoNDaysAgo(7))
   const [dateTo, setDateTo]     = useState(isoToday())
   const [dateField, setDateField] = useState("published_at")
+  const [selectedIds, setSelectedIds] = useState(new Set())
 
   useEffect(() => {
     fetch(`${SA_API}/sentiment/platforms`)
@@ -315,9 +542,20 @@ function MentionsView() {
     params.set("date_field", dateField)
     fetch(`${SA_API}/sentiment/mentions?${params}`)
       .then(r => r.json())
-      .then(d => setMentions(d.mentions))
+      .then(d => { setMentions(d.mentions); setSelectedIds(new Set()) })
       .catch(() => setMentions([]))
   }, [entity, sentiment, platform, hideDomain, hideFirstParty, dateFrom, dateTo, dateField])
+
+  function toggleSelected(id) {
+    setSelectedIds(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const selectedMentions = (mentions || []).filter(m => selectedIds.has(m.id))
 
   const grouped = {}
   for (const m of mentions || []) {
@@ -408,10 +646,36 @@ function MentionsView() {
       {mentions === null && <p className="text-ce-subtle">Loading...</p>}
       {mentions !== null && mentions.length === 0 && <p className="text-ce-subtle">No mentions found.</p>}
       {mentions !== null && mentions.length > 0 && (
-        <p className="mb-3 text-[13px] text-ce-muted">
-          Showing <strong className="text-white">{mentions.length}</strong> mention{mentions.length !== 1 ? "s" : ""}
-          {" · "}{dateField === "published_at" ? "published" : "collected"} {dateFrom} → {dateTo}
-        </p>
+        <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
+          <p className="m-0 text-[13px] text-ce-muted">
+            Showing <strong className="text-white">{mentions.length}</strong> mention{mentions.length !== 1 ? "s" : ""}
+            {" · "}{dateField === "published_at" ? "published" : "collected"} {dateFrom} → {dateTo}
+          </p>
+          <div className="flex items-center gap-2">
+            {selectedIds.size > 0 && (
+              <>
+                <span className="text-xs text-ce-muted">{selectedIds.size} selected</span>
+                <button onClick={() => setSelectedIds(new Set())}
+                        className="px-2.5 py-1 rounded-lg border border-ce-border text-ce-muted hover:text-white text-xs">
+                  Clear
+                </button>
+              </>
+            )}
+            <button onClick={() => setSelectedIds(new Set(mentions.map(m => m.id)))}
+                    className="px-2.5 py-1 rounded-lg border border-ce-border text-ce-muted hover:text-white text-xs">
+              Select all
+            </button>
+            <Button
+              onClick={() => downloadMentionsPdf(selectedMentions)}
+              disabled={selectedMentions.length === 0}
+              variant="primary"
+              size="sm"
+              icon={Download}
+            >
+              Download PDF ({selectedMentions.length})
+            </Button>
+          </div>
+        </div>
       )}
 
       <div className="flex flex-col gap-5">
@@ -424,7 +688,9 @@ function MentionsView() {
               </span>
             </h4>
             <div className="flex flex-col gap-2.5">
-              {grouped[key].map(m => <MentionCard key={m.id} m={m} />)}
+              {grouped[key].map(m => (
+                <MentionCard key={m.id} m={m} selected={selectedIds.has(m.id)} onToggle={toggleSelected} />
+              ))}
             </div>
           </div>
         ))}
@@ -433,42 +699,204 @@ function MentionsView() {
   )
 }
 
-function TrendsView() {
-  const [entity, setEntity] = useState("Compoundexpress")
-  const [trend, setTrend] = useState(null)
+function EvidenceLinks({ evidence }) {
+  if (!evidence || evidence.length === 0) return null
+  return (
+    <div className="flex flex-wrap gap-1.5 mt-2">
+      {evidence.map((e, i) => (
+        <a
+          key={i}
+          href={e.source_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={e.quote}
+          className="inline-flex items-center gap-1 text-[11px] text-ce-teal hover:underline bg-ce-card border border-ce-border rounded-full px-2 py-0.5"
+        >
+          <ExternalLink size={10} />
+          {e.platform || "Source"} {i + 1}
+        </a>
+      ))}
+    </div>
+  )
+}
 
-  useEffect(() => {
-    fetch(`${SA_API}/sentiment/trend?entity=${entity}&weeks=4`)
+function InsightsRefreshBar({ generatedAt, cached, onRefresh, refreshing }) {
+  return (
+    <div className="flex items-center justify-between flex-wrap gap-2 mb-5">
+      <p className="text-ce-muted text-sm m-0">
+        {generatedAt && (
+          <>
+            {cached ? "Cached" : "Generated"} {new Date(generatedAt).toLocaleString()}
+          </>
+        )}
+      </p>
+      <Button onClick={onRefresh} disabled={refreshing} loading={refreshing} variant="secondary" size="sm" icon={RefreshCw}>
+        {refreshing ? "Refreshing…" : "Refresh analysis"}
+      </Button>
+    </div>
+  )
+}
+
+function OpportunitiesView() {
+  const [data, setData] = useState(null)
+  const [error, setError] = useState(null)
+  const [refreshing, setRefreshing] = useState(false)
+
+  const load = useCallback((refresh = false) => {
+    if (refresh) setRefreshing(true)
+    fetch(`${SA_API}/insights/opportunities${refresh ? "?refresh=true" : ""}`)
       .then(r => r.json())
-      .then(setTrend)
-      .catch(() => setTrend({ weeks: [] }))
-  }, [entity])
+      .then(setData)
+      .catch(e => setError(e.message))
+      .finally(() => setRefreshing(false))
+  }, [])
+
+  useEffect(() => { load(false) }, [load])
+
+  if (error) return <p className="text-red-400">Error: {error}</p>
+  if (!data) return (
+    <div className="py-10 text-center text-ce-subtle">
+      <p className="m-0">Analyzing negative/mixed mentions for RedVision and Investwell…</p>
+      <p className="mt-1 text-xs">This may take a few seconds</p>
+    </div>
+  )
+
+  const generatedAt = data.competitors?.[0]?.generated_at
+  const cached = data.competitors?.[0]?.cached
+  const windowDays = data.competitors?.[0]?.window_days
 
   return (
     <div>
-      <select value={entity} onChange={e => setEntity(e.target.value)}
-              className="rounded-lg border border-ce-border bg-ce-elevated px-3 py-2 text-sm text-white mb-4 focus:outline-none focus:ring-1 focus:ring-ce-teal focus:border-ce-teal">
-        {ENTITY_NAMES.map(n => <option key={n} value={n}>{n}</option>)}
-      </select>
+      <p className="text-ce-muted text-sm mb-2">
+        Top complaint themes drawn from real negative/mixed-sentiment mentions of each competitor
+        {windowDays ? ` from the last ${windowDays} days` : ""}, paired with a concrete opportunity for
+        Compoundexpress to close that gap.
+      </p>
+      <InsightsRefreshBar generatedAt={generatedAt} cached={cached} refreshing={refreshing} onRefresh={() => load(true)} />
+      <div className="flex flex-col gap-6">
+        {data.competitors.map(c => (
+          <div key={c.entity} className="bg-ce-card rounded-2xl p-5" style={{ border: `2px solid ${ENTITY_COLORS[c.entity] || "#1e3a52"}` }}>
+            <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="w-3 h-3 rounded-full flex-shrink-0" style={{ background: ENTITY_COLORS[c.entity] || "#5a7a94" }} />
+                <h3 className="text-white text-[17px] font-semibold m-0">{c.entity}</h3>
+              </div>
+              <span className="text-[11px] text-ce-subtle bg-ce-elevated px-2 py-1 rounded-lg">
+                {c.analyzed_mentions} negative/mixed mention{c.analyzed_mentions !== 1 ? "s" : ""} analyzed
+              </span>
+            </div>
 
-      {!trend && <p className="text-ce-subtle">Loading...</p>}
-      {trend && trend.weeks.length === 0 && <p className="text-ce-subtle">No trend data yet.</p>}
+            {(!c.themes || c.themes.length === 0) && (
+              <p className="text-ce-subtle text-sm">Not enough negative/mixed mentions collected yet for {c.entity}.</p>
+            )}
 
-      {trend && trend.weeks.length > 0 && (
-        <ResponsiveContainer width="100%" height={350}>
-          <LineChart data={trend.weeks}>
-            <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
-            <XAxis dataKey="week_start" tick={{ fill: CHART_TICK, fontSize: 12 }} stroke={CHART_GRID} />
-            <YAxis tick={{ fill: CHART_TICK, fontSize: 12 }} stroke={CHART_GRID} />
-            <Tooltip contentStyle={TOOLTIP_STYLE} />
-            <Legend wrapperStyle={{ color: CHART_TICK, fontSize: 12 }} />
-            <Line type="monotone" dataKey="positive_pct" name="Positive %" stroke={COLORS.positive.bar} strokeWidth={2} />
-            <Line type="monotone" dataKey="negative_pct" name="Negative %" stroke={COLORS.negative.bar} strokeWidth={2} />
-          </LineChart>
-        </ResponsiveContainer>
-      )}
+            <div className="flex flex-col gap-3">
+              {(c.themes || []).map((t, i) => (
+                <div key={i} className="grid gap-3 bg-ce-elevated rounded-xl p-3.5" style={{ gridTemplateColumns: "1fr 1fr" }}>
+                  <div className="pr-3 border-r border-ce-border">
+                    <p className="text-xs font-bold text-red-400 uppercase tracking-wide mb-1">{t.issue}</p>
+                    <p className="text-[13px] text-ce-muted leading-relaxed m-0">{t.detail}</p>
+                    <EvidenceLinks evidence={t.evidence} />
+                  </div>
+                  <div className="flex gap-2">
+                    <Lightbulb size={15} className="text-ce-teal flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-xs font-bold text-ce-teal uppercase tracking-wide mb-1">Opportunity for CE</p>
+                      <p className="text-[13px] text-ce-muted leading-relaxed m-0">{t.opportunity_for_ce}</p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   )
+}
+
+function PraisePatternsView() {
+  const [data, setData] = useState(null)
+  const [error, setError] = useState(null)
+  const [refreshing, setRefreshing] = useState(false)
+
+  const load = useCallback((refresh = false) => {
+    if (refresh) setRefreshing(true)
+    fetch(`${SA_API}/insights/praise-patterns${refresh ? "?refresh=true" : ""}`)
+      .then(r => r.json())
+      .then(setData)
+      .catch(e => setError(e.message))
+      .finally(() => setRefreshing(false))
+  }, [])
+
+  useEffect(() => { load(false) }, [load])
+
+  if (error) return <p className="text-red-400">Error: {error}</p>
+  if (!data) return (
+    <div className="py-10 text-center text-ce-subtle">
+      <p className="m-0">Analyzing positive mentions for all monitored companies…</p>
+      <p className="mt-1 text-xs">This may take a few seconds</p>
+    </div>
+  )
+
+  const generatedAt = data.entities?.[0]?.generated_at
+  const cached = data.entities?.[0]?.cached
+
+  return (
+    <div>
+      <p className="text-ce-muted text-sm mb-2">
+        Categories of praise pulled from real positive-sentiment mentions — what each company is actually
+        being liked for, and why.
+      </p>
+      <InsightsRefreshBar generatedAt={generatedAt} cached={cached} refreshing={refreshing} onRefresh={() => load(true)} />
+      <div className="flex flex-col gap-6">
+        {data.entities.map(e => (
+          <div key={e.entity} className="bg-ce-card rounded-2xl p-5" style={{ border: `2px solid ${ENTITY_COLORS[e.entity] || "#1e3a52"}` }}>
+            <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="w-3 h-3 rounded-full flex-shrink-0" style={{ background: ENTITY_COLORS[e.entity] || "#5a7a94" }} />
+                <h3 className="text-white text-[17px] font-semibold m-0">{e.entity}</h3>
+              </div>
+              <span className="text-[11px] text-ce-subtle bg-ce-elevated px-2 py-1 rounded-lg">
+                {e.analyzed_mentions} positive mention{e.analyzed_mentions !== 1 ? "s" : ""} analyzed
+              </span>
+            </div>
+
+            {(!e.categories || e.categories.length === 0) && (
+              <p className="text-ce-subtle text-sm">Not enough positive mentions collected yet for {e.entity}.</p>
+            )}
+
+            <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
+              {(e.categories || []).map((cat, i) => (
+                <div key={i} className="bg-ce-elevated rounded-xl p-3.5 flex gap-2">
+                  <ThumbsUp size={15} className="text-emerald-400 flex-shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-xs font-bold text-emerald-400 uppercase tracking-wide mb-1">{cat.category}</p>
+                    <p className="text-[13px] text-ce-muted leading-relaxed m-0">{cat.detail}</p>
+                    <EvidenceLinks evidence={cat.evidence} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+const WHATSNEW_WIDENED_KEY = "whatsnew_widened_entities"
+
+function getWidenedEntities() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(WHATSNEW_WIDENED_KEY) || "[]"))
+  } catch {
+    return new Set()
+  }
+}
+
+function saveWidenedEntities(set) {
+  localStorage.setItem(WHATSNEW_WIDENED_KEY, JSON.stringify([...set]))
 }
 
 function WhatsNewView() {
@@ -478,6 +906,7 @@ function WhatsNewView() {
   const [error, setError] = useState(null)
   const [emailStatus, setEmailStatus] = useState(null) // null | "sending" | "sent" | "error"
   const [emailTo, setEmailTo] = useState("")
+  const [expandingEntity, setExpandingEntity] = useState(null)
 
   useEffect(() => {
     setLoading(true)
@@ -487,12 +916,47 @@ function WhatsNewView() {
       .then(data => {
         setDigests(data.digests || [])
         setLoading(false)
+        // Re-apply any entity the user previously chose to widen — persisted
+        // across reloads so it doesn't reset before every demo.
+        getWidenedEntities().forEach(entity => showOlderUpdates(entity, false))
       })
       .catch(e => {
         setError(e.message)
         setLoading(false)
       })
   }, [])
+
+  function showOlderUpdates(entity, persist = true) {
+    setExpandingEntity(entity)
+    fetch(`${SA_API}/news/digest?entity=${encodeURIComponent(entity)}&days=180`)
+      .then(r => r.json())
+      .then(data => {
+        const updated = (data.digests || [])[0]
+        if (updated) {
+          setDigests(prev => prev.map(d => d.entity === entity ? updated : d))
+        }
+        if (persist) {
+          const widened = getWidenedEntities()
+          widened.add(entity)
+          saveWidenedEntities(widened)
+        }
+      })
+      .finally(() => setExpandingEntity(null))
+  }
+
+  function resetToDefaultWindow(entity) {
+    const widened = getWidenedEntities()
+    widened.delete(entity)
+    saveWidenedEntities(widened)
+    setExpandingEntity(entity)
+    fetch(`${SA_API}/news/digest?entity=${encodeURIComponent(entity)}`)
+      .then(r => r.json())
+      .then(data => {
+        const updated = (data.digests || [])[0]
+        if (updated) setDigests(prev => prev.map(d => d.entity === entity ? updated : d))
+      })
+      .finally(() => setExpandingEntity(null))
+  }
 
   function sendEmail() {
     if (!emailTo.trim()) return
@@ -592,6 +1056,17 @@ function WhatsNewView() {
                     Latest: {formatDate(d.latest_date)}
                   </span>
                 )}
+                {d.days > 7 && (
+                  <span className="inline-flex items-center gap-1.5 text-[11px] text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2 py-1 rounded-lg">
+                    Includes content up to {d.days}d old
+                    <button
+                      onClick={() => resetToDefaultWindow(d.entity)}
+                      className="text-amber-300 hover:text-white underline"
+                    >
+                      Reset
+                    </button>
+                  </span>
+                )}
                 <span className="text-[11px] text-ce-subtle bg-ce-elevated px-2 py-1 rounded-lg">
                   {d.sources_count} source{d.sources_count !== 1 ? "s" : ""}
                 </span>
@@ -608,6 +1083,17 @@ function WhatsNewView() {
                 {d.article.split("\n\n").filter(p => p.trim()).map((para, i) => (
                   <p key={i} className="mb-3 text-sm text-ce-muted leading-relaxed" dangerouslySetInnerHTML={{ __html: para.trim() }} />
                 ))}
+                {d.no_recent && (
+                  <Button
+                    onClick={() => showOlderUpdates(d.entity)}
+                    disabled={expandingEntity === d.entity}
+                    loading={expandingEntity === d.entity}
+                    variant="secondary"
+                    size="sm"
+                  >
+                    {expandingEntity === d.entity ? "Looking further back…" : "Show older updates"}
+                  </Button>
+                )}
               </div>
             )}
           </div>
@@ -659,11 +1145,12 @@ export default function Dashboard() {
   }
 
   const tabs = [
-    { key: "overview",  label: "Overview" },
-    { key: "whatsnew",  label: "What's New" },
-    { key: "compare",   label: "Compare" },
-    { key: "mentions",  label: "Mentions Feed" },
-    { key: "trends",    label: "Trends" },
+    { key: "overview",      label: "Overview" },
+    { key: "whatsnew",      label: "What's New" },
+    { key: "compare",       label: "Compare" },
+    { key: "mentions",      label: "Mentions Feed" },
+    { key: "opportunities", label: "Opportunities" },
+    { key: "praise",        label: "Positive Patterns" },
   ]
 
   return (
@@ -702,11 +1189,12 @@ export default function Dashboard() {
       </header>
 
       <main className="animate-fade-in">
-        {view === "overview"  && <OverviewView platform={overviewPlatform} setOverviewPlatform={setOverviewPlatform} />}
-        {view === "whatsnew"  && <WhatsNewView />}
-        {view === "compare"   && <CompareView compare={compare} />}
-        {view === "mentions"  && <MentionsView />}
-        {view === "trends"    && <TrendsView />}
+        {view === "overview"      && <OverviewView platform={overviewPlatform} setOverviewPlatform={setOverviewPlatform} />}
+        {view === "whatsnew"      && <WhatsNewView />}
+        {view === "compare"       && <CompareView compare={compare} />}
+        {view === "mentions"      && <MentionsView />}
+        {view === "opportunities" && <OpportunitiesView />}
+        {view === "praise"        && <PraisePatternsView />}
       </main>
     </div>
   )

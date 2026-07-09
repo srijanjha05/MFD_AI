@@ -16,6 +16,7 @@ from backend.sa.routers import jobs as sa_jobs
 from backend.sa.routers import scraper as sa_scraper
 from backend.sa.routers import email as sa_email
 from backend.sa.routers import news as sa_news
+from backend.sa.routers import insights as sa_insights
 
 load_dotenv()
 
@@ -60,6 +61,7 @@ app.include_router(sa_jobs.router, prefix="/api/sa/jobs")
 app.include_router(sa_scraper.router, prefix="/api/sa/scraper")
 app.include_router(sa_email.router, prefix="/api/sa/email")
 app.include_router(sa_news.router, prefix="/api/sa/news")
+app.include_router(sa_insights.router, prefix="/api/sa/insights")
 
 
 @app.get("/health")

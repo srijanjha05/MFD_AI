@@ -1,3 +1,5 @@
+from collections import Counter
+
 from fastapi import APIRouter, Query
 from backend.sa.db.client import get_supabase
 from backend.sa.entities import ENTITY_NAMES, OWN_DOMAINS
@@ -64,15 +66,54 @@ def overview(platform: str = Query(None)):
                 .order("week_start", desc=True) \
                 .limit(1) \
                 .execute()
-            # All-time total
+            # All-time sentiment distribution across every mention ever
+            # collected for this entity, not just the latest weekly
+            # collection run — the badge/bar should reflect the full
+            # history, while total_mentions (from the weekly summary row)
+            # stays as the "this week" figure shown alongside it. The
+            # narrative/top-phrase text is regenerated here too (template,
+            # not another LLM call) so it doesn't keep describing just the
+            # latest week while the bar above it shows all-time numbers.
             all_time_res = supabase.table("sc_sentiment_records") \
-                .select("id", count="exact") \
+                .select("sentiment,key_phrase") \
                 .eq("entity", entity_name) \
                 .execute()
-            all_time_total = all_time_res.count or 0
+            all_time_records = all_time_res.data or []
+            all_time_total = len(all_time_records)
+            if all_time_total:
+                pos = sum(1 for r in all_time_records if r.get("sentiment") == "positive")
+                neg = sum(1 for r in all_time_records if r.get("sentiment") == "negative")
+                neu = sum(1 for r in all_time_records if r.get("sentiment") == "neutral")
+                mix = sum(1 for r in all_time_records if r.get("sentiment") == "mixed")
+                all_time_pcts = {
+                    "positive_pct": round(pos / all_time_total * 100),
+                    "negative_pct": round(neg / all_time_total * 100),
+                    "neutral_pct": round(neu / all_time_total * 100),
+                    "mixed_pct": round(mix / all_time_total * 100),
+                }
+                phrase_counts = Counter(
+                    r.get("key_phrase", "").strip()
+                    for r in all_time_records if r.get("key_phrase", "").strip()
+                )
+                all_time_top_phrases = [
+                    {"phrase": p, "count": c} for p, c in phrase_counts.most_common(5)
+                ]
+                all_time_narrative = (
+                    f"{entity_name} has received {all_time_total} online mentions "
+                    f"to date. Sentiment has been {all_time_pcts['positive_pct']}% positive "
+                    f"and {all_time_pcts['negative_pct']}% negative overall."
+                )
+            else:
+                all_time_pcts = {"positive_pct": 0, "negative_pct": 0, "neutral_pct": 0, "mixed_pct": 0}
+                all_time_top_phrases = []
+                all_time_narrative = None
+
             if res.data:
                 summary = res.data[0]
                 summary["all_time_total"] = all_time_total
+                summary.update(all_time_pcts)
+                summary["top_key_phrases"] = all_time_top_phrases
+                summary["ai_narrative"] = all_time_narrative
                 results.append({"entity": entity_name, "has_data": True, "summary": summary})
             else:
                 results.append({"entity": entity_name, "has_data": False, "summary": None, "all_time_total": all_time_total})

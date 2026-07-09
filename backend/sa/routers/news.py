@@ -5,7 +5,10 @@ GET /api/news/feed     — latest news items per entity (sc_sentiment_records wh
 GET /api/news/digest   — per-entity AI article (150-200 words), latest_date, and source list
 """
 import os
+import re
 import time
+from concurrent.futures import ThreadPoolExecutor
+
 import requests
 from fastapi import APIRouter, Query
 
@@ -131,10 +134,41 @@ def _is_noise(title: str, url: str) -> bool:
     return False
 
 
-def _build_digests(entity: str = None) -> dict:
+def _url_is_dead(url: str, timeout: float = 4.0) -> bool:
+    """True only on a confirmed 404/410 — company sites restructure their
+    URLs over time, so an old collected link can go dead even though it was
+    valid at collection time. Anything inconclusive (timeout, connection
+    error, 403/405 from bot-blocking, 5xx) is treated as "keep it" rather
+    than penalizing a possibly-live site we just couldn't verify."""
+    try:
+        r = requests.head(url, timeout=timeout, allow_redirects=True)
+        return r.status_code in (404, 410)
+    except Exception:
+        return False
+
+
+def _filter_dead_links(items: list[dict]) -> list[dict]:
+    """Drops candidate source items whose URL returns a confirmed 404/410 so
+    What's New never hyperlinks a page that no longer exists."""
+    urls = [item.get("source_url") for item in items]
+
+    def check(url):
+        return _url_is_dead(url) if url else False
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        dead_flags = list(pool.map(check, urls))
+
+    return [item for item, dead in zip(items, dead_flags) if not dead]
+
+
+def _build_digests(entity: str = None, days: int = 7) -> dict:
     """
     Core digest logic — callable directly from other modules (e.g. email router)
-    without FastAPI's Query wrapper interfering.
+    without FastAPI's Query wrapper interfering. `days` widens the freshness
+    window beyond the default 7 — an explicit opt-in (see /digest's `days`
+    query param) for when you want first-party content included even though
+    its original publish date is older than a week; the default stays 7 for
+    every normal load.
     """
     from backend.sa.db.client import get_supabase
     from backend.sa.entities import ENTITY_NAMES
@@ -144,7 +178,7 @@ def _build_digests(entity: str = None) -> dict:
     from datetime import datetime, timedelta, timezone
     from dateutil import parser as dateparser
     now = datetime.now(timezone.utc)
-    cutoff = now - timedelta(days=7)
+    cutoff = now - timedelta(days=days)
     cutoff_iso = cutoff.isoformat()
 
     target_entities = [entity] if entity else ENTITY_NAMES
@@ -224,17 +258,18 @@ def _build_digests(entity: str = None) -> dict:
             if len(recent_items) >= 20:
                 break
 
-        items = recent_items
-        no_recent = len(recent_items) == 0
+        items = _filter_dead_links(recent_items)
+        no_recent = len(items) == 0
 
         if no_recent:
             digests.append({
                 "entity":        ent,
-                "article":       f"No new developments found for {ent} in the last 7 days.",
+                "article":       f"No new developments found for {ent}.",
                 "latest_date":   None,
                 "sources":       [],
                 "sources_count": 0,
                 "no_recent":     True,
+                "days":          days,
             })
             continue
 
@@ -250,18 +285,22 @@ def _build_digests(entity: str = None) -> dict:
             "sources":       [],          # inline links replace the chips
             "sources_count": len(items),
             "no_recent":     False,
+            "days":          days,
         })
 
     return {"digests": digests}
 
 
 @router.get("/digest")
-def news_digest(entity: str = Query(None)):
+def news_digest(entity: str = Query(None), days: int = Query(7, ge=1, le=365)):
     """
     Returns a per-entity AI article (~150-200 words), the most recent
     publish date found among the source items, and a list of source links.
+    `days` is an explicit opt-in override (default 7) for widening the
+    freshness window — e.g. to surface older first-party content when
+    nothing genuinely new exists yet.
     """
-    return _build_digests(entity)
+    return _build_digests(entity, days=days)
 
 
 # ------------------------------------------------------------------ #
@@ -285,18 +324,22 @@ def _generate_article(entity: str, items: list[dict]) -> str:
 
     prompt = f"""You are writing a competitive intelligence brief for internal use.
 
-SUBJECT: Latest developments for {entity} (last 7 days)
+SUBJECT: Latest developments for {entity}
 
 STRICT RULES:
 1. DO NOT introduce the company ("X is an Indian platform...") — jump straight to the news
 2. Only mention things explicitly in the sources below — no inventing or padding
 3. Cover: product launches, new features, partnerships, awards, funding, notable events
 4. Skip generic marketing fluff ("empowering advisors", "growing presence")
-5. 2-3 short paragraphs, plain prose, no bullet points, no markdown
-6. INLINE HYPERLINKS: when you mention a specific fact/product/event from a source, hyperlink the key term using HTML like: <a href="SOURCE_URL" style="color:#2563eb;text-decoration:underline;">key term</a>
+5. Do NOT reference the time window at all — no "last 7 days", "this week", "recently", "over the
+   past week", etc. Just state what happened, e.g. "X launched Y" not "Over the last 7 days, X launched Y"
+6. 2-3 short paragraphs, plain prose, no bullet points, no markdown
+7. Do NOT repeat this "SUBJECT:" line or any other part of these instructions in your output — start
+   directly with the first sentence of the brief
+8. INLINE HYPERLINKS: when you mention a specific fact/product/event from a source, hyperlink the key term using HTML like: <a href="SOURCE_URL" style="color:#2563eb;text-decoration:underline;">key term</a>
    — use the exact URL from that source
    — hyperlink the specific word or short phrase, not a whole sentence
-7. Stop when the news runs out — do not add filler
+9. Stop when the news runs out — do not add filler
 
 SOURCES:
 {chr(10).join(snippets)}
@@ -316,10 +359,29 @@ Write 100-160 words of HTML-formatted prose with inline hyperlinks."""
             timeout=25,
         )
         r.raise_for_status()
-        return r.json()["choices"][0]["message"]["content"].strip()
+        return _clean_article(r.json()["choices"][0]["message"]["content"])
     except Exception as e:
         print(f"[NewsDigest] Groq error for {entity}: {e}")
         return _fallback_article(entity, items)
+
+
+_TIME_WINDOW_PHRASES = re.compile(
+    r"\b(over the (last|past) (seven|7) days|in the (last|past) (seven|7) days|"
+    r"over the (last|past) week|(this|in the) (past |last )?week|recently,?)\b",
+    re.IGNORECASE,
+)
+
+
+def _clean_article(text: str) -> str:
+    """Strips a leaked prompt-scaffold line (e.g. a literal "SUBJECT: ..." echo)
+    and any stray reference to the collection time window that the model
+    included despite being told not to — the article should read as
+    dateless prose, not "over the last 7 days...". """
+    lines = [l for l in text.strip().splitlines() if not l.strip().upper().startswith("SUBJECT:")]
+    cleaned = "\n".join(lines).strip()
+    cleaned = _TIME_WINDOW_PHRASES.sub("", cleaned)
+    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
+    return cleaned
 
 
 def _fallback_article(entity: str, items: list[dict]) -> str:

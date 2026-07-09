@@ -95,3 +95,17 @@ ALTER TABLE sc_sentiment_records
 ALTER TABLE sc_raw_mentions ADD COLUMN IF NOT EXISTS scrape_method TEXT;
 ALTER TABLE sc_raw_mentions ADD COLUMN IF NOT EXISTS fetch_method TEXT DEFAULT 'requests';
 ALTER TABLE sc_raw_mentions ADD COLUMN IF NOT EXISTS page_load_time_ms INTEGER;
+
+-- Migration (2026-07-08): cache for the Groq-generated Opportunities /
+-- Positive Patterns tabs (backend/sa/routers/insights.py). Without this,
+-- those tabs would call Groq fresh on every page view. Run this in the
+-- Supabase SQL editor before using those tabs.
+CREATE TABLE IF NOT EXISTS sc_insight_cache (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    insight_type TEXT NOT NULL CHECK (insight_type IN ('opportunities', 'praise_patterns')),
+    entity TEXT NOT NULL,
+    analyzed_mentions INTEGER DEFAULT 0,
+    payload JSONB NOT NULL,
+    generated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    UNIQUE(insight_type, entity)
+);
