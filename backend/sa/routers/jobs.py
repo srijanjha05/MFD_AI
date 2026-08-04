@@ -5,9 +5,39 @@ router = APIRouter()
 
 @router.post("/run/collect")
 def run_collect():
-    """Manually trigger full collection for all 5 entities."""
+    """
+    Manually trigger full collection for all entities.
+
+    Runs two phases back to back, independently fail-soft:
+      1. Runner — Serper, NewsAPI, app reviews, news, RSS, own-site blog.
+      2. TrendsCollector — Google Trends search-interest score per entity
+         (not a mention source, stored separately in sc_trends_scores).
+
+    NOTE: a Selenium/Playwright-based scraper phase (ScraperRunner —
+    Reddit/Quora/G2/Capterra/Valuepickr/Moneycontrol) was wired in here
+    2026-07-10 and then removed the same day — it returned 0 results
+    (every site either blocked the plain-requests fallback or the browser
+    dependencies weren't reliably available) and was deliberately not
+    part of this pipeline before that. Don't re-add it without checking
+    why it was left unwired in the first place.
+
+    The response shape (result.total_collected/new_after_dedup/classified/
+    errors) is unchanged so the existing frontend alert keeps working.
+    """
     from backend.sa.pipeline.runner import Runner
+    from backend.sa.collectors.trends_collector import TrendsCollector
+
     result = Runner().run()
+
+    try:
+        trends_result = TrendsCollector().collect_and_store()
+    except Exception as e:
+        print(f"[jobs] TrendsCollector phase failed: {e}")
+        trends_result = {"entities_stored": 0, "errors": 1}
+
+    result["errors"] = result.get("errors", 0) + trends_result.get("errors", 0)
+    result["trends_result"] = trends_result
+
     return {"status": "completed", "result": result}
 
 

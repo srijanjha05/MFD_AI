@@ -250,3 +250,4 @@ The seed data (`mfd_accounts`, `usage_records`, `competitor_developments`) was c
 4. **Competitor funding/pricing**: added structured columns `mentioned_amount`/`mentioned_amount_unit`/`funding_round`/`pricing_period` on `competitor_developments` and `price_min`/`price_max`/`pricing_model`/`pricing_period` on `competitor_records` (migration 019) — figures like "₹40 crore" previously existed only inside free-text `summary`/`pricing_notes`. Relevance scorer rebalanced so real magnitude is visible instead of clipped at the 100-point ceiling.
 5. Manual-entry forms (Add Development, Add Competitor) updated to capture these structured numbers going forward.
 6. Removed the dead `/clients` page and its nav link.
+

@@ -109,3 +109,39 @@ CREATE TABLE IF NOT EXISTS sc_insight_cache (
     generated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     UNIQUE(insight_type, entity)
 );
+
+-- Doc fix (2026-07-10): the CHECK constraints above (lines 4/85/91 in this
+-- file) list only 'serper','newsapi','scraper', but the live Supabase DB
+-- already accepts 'news' and 'app_reviews' too (confirmed by querying
+-- sc_raw_mentions directly — 280 'news' rows, 200 'app_reviews' rows exist).
+-- The constraint must have been widened directly in the SQL editor at some
+-- point without this file being updated to match. Re-running the statement
+-- below is a no-op if the live constraint already matches; it exists so
+-- this file is an accurate record of the live schema going forward.
+ALTER TABLE sc_raw_mentions
+    DROP CONSTRAINT IF EXISTS sc_raw_mentions_source_check;
+ALTER TABLE sc_raw_mentions
+    ADD CONSTRAINT sc_raw_mentions_source_check
+    CHECK (source IN ('serper', 'newsapi', 'scraper', 'news', 'app_reviews'));
+
+ALTER TABLE sc_sentiment_records
+    DROP CONSTRAINT IF EXISTS sc_sentiment_records_source_check;
+ALTER TABLE sc_sentiment_records
+    ADD CONSTRAINT sc_sentiment_records_source_check
+    CHECK (source IN ('serper', 'newsapi', 'scraper', 'news', 'app_reviews'));
+
+-- Migration (2026-07-10): Google Trends search-interest scores. Not a
+-- "mention" — no text to sentiment-classify — so it gets its own small
+-- table rather than going through sc_raw_mentions/sc_sentiment_records.
+-- Written by backend/sa/collectors/trends_collector.py::TrendsCollector,
+-- called from the same "Collect Now" job as the mention collectors. Run
+-- this in the Supabase SQL editor before using the Trends collector.
+CREATE TABLE IF NOT EXISTS sc_trends_scores (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    entity TEXT NOT NULL,
+    period DATE NOT NULL,
+    interest_score INTEGER,
+    region_breakdown JSONB DEFAULT '[]',
+    collected_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    UNIQUE(entity, period)
+);

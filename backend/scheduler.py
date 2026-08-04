@@ -213,7 +213,14 @@ def weekly_intelligence_digest():
 def sa_daily_collection():
     print(f"[SA Scheduler] Starting daily collection...")
     from backend.sa.pipeline.runner import Runner
+    from backend.sa.collectors.trends_collector import TrendsCollector
+
     Runner().run()
+
+    try:
+        TrendsCollector().collect_and_store()
+    except Exception as e:
+        print(f"[SA Scheduler] TrendsCollector phase failed: {e}")
 
 
 def sa_weekly_summary():
